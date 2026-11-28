@@ -5,11 +5,13 @@
  * module et tourne sans lui.
  */
 import { MODULE_ID, loc } from "./shared.mjs";
-import { registerSettings, readStore } from "./adapter/store.mjs";
+import { registerSettings, registerStatesSetting, readStore, readStates } from "./adapter/store.mjs";
 import { install, homebrewPack } from "./adapter/compendium.mjs";
 import { registerRegistry, refresh, currentTable, packProblems } from "./runtime/registry.mjs";
 import { Creator } from "./apps/creator.mjs";
 import { PacksManager, warnPackProblems } from "./apps/packs.mjs";
+import { StatesManager } from "./apps/states.mjs";
+import { setupStates, refreshStates, registerStates, unregisterStates, currentStates } from "./runtime/states.mjs";
 import * as packs from "./runtime/packs.mjs";
 import * as engine from "./adapter/engine.mjs";
 import * as workshop from "./runtime/workshop.mjs";
@@ -22,12 +24,16 @@ function creationIdOf(item) {
 
 Hooks.once("init", () => {
   registerSettings(() => refresh());
+  registerStatesSetting(() => refreshStates());
   registerRegistry();
 });
 
 // La fenêtre de réglages DAS (moteur ≥ 0.241.0, `api.settings.registerWindow`) : un onglet d'outils pour le MJ — les packs
 // d'automatisation et le créateur. Avec un moteur plus ancien, le bouton du répertoire des items reste le seul accès.
 Hooks.once("setup", () => {
+  // Homebrew conditions: statuses and their rules through the engine's public rule hooks (runtime/states.mjs).
+  try { setupStates(); }
+  catch(err) { console.error(err); }
   const register = engine.settingsWindow();
   if ( !register ) return;
   try {
@@ -40,7 +46,9 @@ Hooks.once("setup", () => {
         { id: "packs", icon: "fa-solid fa-box-open", name: "DHB.Reglages.Paquets.Nom", hint: "DHB.Reglages.Paquets.Aide",
           button: "DHB.Reglages.Paquets.Bouton", open: () => PacksManager.open() },
         { id: "creator", icon: "fa-solid fa-flask", name: "DHB.Reglages.Createur.Nom", hint: "DHB.Reglages.Createur.Aide",
-          button: "DHB.Reglages.Createur.Bouton", open: () => Creator.open() }
+          button: "DHB.Reglages.Createur.Bouton", open: () => Creator.open() },
+        { id: "states", icon: "fa-solid fa-person-burst", name: "DHB.Reglages.Etats.Nom", hint: "DHB.Reglages.Etats.Aide",
+          button: "DHB.Reglages.Etats.Bouton", open: () => StatesManager.open() }
       ] }]
     });
   }
@@ -64,6 +72,19 @@ Hooks.once("ready", () => {
     /** La table enregistrée auprès du moteur. */
     table: currentTable,
     pack: homebrewPack,
+    /**
+     * Homebrew conditions (core/states.mjs). Other modules declare theirs with `register(source, { id: { name, img, description,
+     * rules } })` at any time, or through the hook `darsh-homebrew.registerStates` at `setup`; the world's own states win.
+     */
+    states: Object.freeze({
+      register: registerStates,
+      unregister: unregisterStates,
+      /** The states in force, by id, each with its `source`. */
+      list: () => foundry.utils.deepClone(currentStates()),
+      /** The world's own states (the GM's editor). */
+      world: () => readStates().entries,
+      open: () => StatesManager.open()
+    }),
     /**
      * Pour les vérifications par le connecteur (`call-module-api`, verrou « Outils de test » du monde) : piloter l'atelier
      * sans fenêtre, et lire ce que le moteur en reçoit. Valeurs de retour sérialisables.
@@ -106,7 +127,9 @@ Hooks.once("ready", () => {
       /** Le texte de toutes les fenêtres du créateur ouvertes. */
       fenetres: () => Array.from(foundry.applications.instances.values()).filter(a => a instanceof Creator)
         .map(a => ({ id: a.id, step: a.draft?.step, texte: a.element?.innerText })),
-      fermer: () => Promise.all(Array.from(foundry.applications.instances.values()).filter(a => (a instanceof Creator) || (a instanceof PacksManager)).map(a => a.close())),
+      fermer: () => Promise.all(Array.from(foundry.applications.instances.values()).filter(a => (a instanceof Creator) || (a instanceof PacksManager) || (a instanceof StatesManager)).map(a => a.close())),
+      /** The homebrew conditions in force, and what the status list holds for them. */
+      etats: () => Object.fromEntries(Object.entries(currentStates()).map(([id, s]) => [id, { ...s, status: !!CONFIG.statusEffects[id] }])),
       // --- Packs (SPEC §8.5) : `json` est le texte du fichier (ou l'objet). -----------------------------------------------------
       /** Le résumé que le MJ verrait avant d'accepter. */
       paquetApercu: ({ json }) => packs.previewPack(json),

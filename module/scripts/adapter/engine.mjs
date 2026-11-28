@@ -3,6 +3,11 @@
  */
 const ENGINE_ID = "dnd5e-combat";
 
+/** Listens to one of the engine's public hooks (`dnd5e-combat.<name>`, docs/PUBLIC_INTEGRATIONS.md of the engine). */
+export function onEngineHook(name, fn) {
+  return Hooks.on(`${ENGINE_ID}.${name}`, fn);
+}
+
 /** L'API de contenu du moteur, ou null s'il n'est pas actif (il est requis : ne devrait pas arriver). */
 export function content() {
   return game.modules.get(ENGINE_ID)?.api?.content ?? null;

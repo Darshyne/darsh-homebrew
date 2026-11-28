@@ -70,3 +70,9 @@
 .dhb-summary th, .dhb-summary td { padding: 0.15rem 0.4rem; border-bottom: 1px solid var(--color-border, #7a7971); }
 .dhb-summary tr.dhb-bad td { color: #c0392b; font-weight: bold; }
 .dhb-ids { display: flex; flex-wrap: wrap; gap: 0.25rem; }
+
+/* Homebrew conditions editor. */
+.dhb-state header { gap: 0.5rem; }
+.dhb-state header img { border: none; object-fit: contain; }
+.dhb-state-form { display: flex; flex-direction: column; gap: 0.5rem; }
+.dhb-state-form h4 { margin: 0.4rem 0 0; }

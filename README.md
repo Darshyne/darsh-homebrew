@@ -68,6 +68,35 @@ Priority, last wins key by key: engine content < packs (alphabetical by id) < yo
 (its compendium source, or the item itself) to the identifier its rule is filed under, for items whose identifier
 dnd5e derived from their (possibly translated) name.
 
+## Homebrew conditions
+
+GM only. **Homebrew conditions** in the **Workshop** tab of the DAS settings window. Each condition gets an identifier,
+a name, an icon and a description, and appears in the token HUD and the dnd5e condition list. Its rules are applied by
+the engine through its public rule hooks (engine ≥ the `rule hooks` release, see the engine's
+`docs/PUBLIC_INTEGRATIONS.md`):
+
+| Rule | Effect |
+| --- | --- |
+| `noReactions` | the creature cannot take Reactions |
+| `criticalOnHit` | any attack roll that hits it is a Critical Hit, whatever the distance |
+| `acBonus` | added to its AC against attack rolls (negative lowers it) |
+| `attackedWith` | `advantage` or `disadvantage` on attack rolls against it |
+| `attacksWith` | `advantage` or `disadvantage` on its own attack rolls |
+| `saveAutoFail` | abilities (`["str", "dex"]`) whose saving throws it fails automatically |
+| `inheritImmunity` | conditions (`["paralyzed"]`) whose immunity also prevents this one |
+
+The world's conditions can be exported and imported as JSON (`{ "v": 1, "entries": { "<id>": { … } } }`). The system's own
+conditions cannot be replaced.
+
+Other modules declare theirs at `setup`, or later through the API; the world's own conditions win on the same id:
+
+```js
+Hooks.on("darsh-homebrew.registerStates", register => register("my-module", {
+  exposed: { name: "Exposed", img: "icons/svg/target.svg", description: "…", rules: { attackedWith: "advantage" } }
+}));
+game.modules.get("darsh-homebrew").api.states.register("my-module", { /* same table */ });
+```
+
 ## Installation
 
 In Foundry (or on The Forge), *Install Module* → paste the manifest URL:
