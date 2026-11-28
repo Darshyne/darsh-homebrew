@@ -35,7 +35,7 @@ export class PacksManager extends ApplicationV2 {
 
   static DEFAULT_OPTIONS = {
     id: `${MODULE_ID}-packs`,
-    classes: ["dhb-creator", "dhb-packs"],
+    classes: ["dhb-creator", "dhb-packs", "das-themed"],
     window: { icon: "fa-solid fa-box-open", resizable: true, title: "DHB.Paquet.Titre" },
     position: { width: 640, height: 680 },
     actions: {
@@ -254,6 +254,7 @@ export class PacksManager extends ApplicationV2 {
     if ( !rec ) return;
     const items = rec.itemCount ? `<label><input type="checkbox" name="deleteItems"> ${escape(loc("Paquet.RetirerItems", { n: rec.itemCount }))}</label>` : "";
     const answer = await DialogV2.confirm({
+      classes: ["das-themed"],
       window: { title: loc("Paquet.Retirer") },
       content: `<p>${escape(loc("Paquet.RetirerConfirmer", { title: rec.title }))}</p>${items}`,
       yes: { callback: (ev, button) => ({ deleteItems: !!button.form?.elements.deleteItems?.checked }) }

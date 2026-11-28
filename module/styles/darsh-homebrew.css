@@ -2,19 +2,19 @@
 .dhb-creator .window-content { padding: 0; }
 .dhb-body { display: flex; flex-direction: column; height: 100%; }
 .dhb-step { flex: 1; overflow-y: auto; padding: 0.75rem 1rem; display: flex; flex-direction: column; gap: 0.6rem; }
-.dhb-step h3 { margin: 0; border-bottom: 1px solid var(--color-border, #7a7971); }
+.dhb-step h3 { margin: 0; border-bottom: 1px solid var(--das-line, var(--color-border, #7a7971)); }
 
-.dhb-steps { display: flex; gap: 0.25rem; margin: 0; padding: 0.5rem 1rem; list-style: none; border-bottom: 1px solid var(--color-border, #7a7971); }
+.dhb-steps { display: flex; gap: 0.25rem; margin: 0; padding: 0.5rem 1rem; list-style: none; border-bottom: 1px solid var(--das-line, var(--color-border, #7a7971)); }
 .dhb-steps li { flex: 1; text-align: center; padding: 0.2rem; border-radius: 4px; opacity: 0.6; font-size: var(--font-size-12, 12px); }
-.dhb-steps li.active { opacity: 1; font-weight: bold; background: var(--color-warm-2, rgba(255, 100, 0, 0.15)); }
+.dhb-steps li.active { opacity: 1; font-weight: bold; background: var(--das-accent-soft, var(--color-warm-2, rgba(255, 100, 0, 0.15))); }
 
-.dhb-footer { display: flex; gap: 0.5rem; justify-content: flex-end; padding: 0.5rem 1rem; border-top: 1px solid var(--color-border, #7a7971); }
+.dhb-footer { display: flex; gap: 0.5rem; justify-content: flex-end; padding: 0.5rem 1rem; border-top: 1px solid var(--das-line, var(--color-border, #7a7971)); }
 .dhb-footer button { flex: 0 0 auto; width: auto; }
-.dhb-footer .dhb-danger { margin-right: auto; color: var(--color-level-error, #c33); border-color: currentColor; }
+.dhb-footer .dhb-danger { margin-right: auto; color: var(--das-ko, var(--color-level-error, #c33)); border-color: currentColor; }
 .dhb-check { display: flex; gap: 0.4rem; align-items: center; }
 
-.dhb-drop { border: 2px dashed var(--color-border, #7a7971); border-radius: 6px; padding: 2rem 1rem; text-align: center; }
-.dhb-source { display: flex; align-items: center; gap: 0.5rem; padding: 0.5rem; border: 1px solid var(--color-border, #7a7971); border-radius: 6px; }
+.dhb-drop { border: 2px dashed var(--das-line, var(--color-border, #7a7971)); border-radius: 6px; padding: 2rem 1rem; text-align: center; }
+.dhb-source { display: flex; align-items: center; gap: 0.5rem; padding: 0.5rem; border: 1px solid var(--das-line, var(--color-border, #7a7971)); border-radius: 6px; }
 .dhb-source .dhb-icon { margin-left: auto; }
 
 .dhb-natures { display: grid; grid-template-columns: 1fr 1fr; gap: 0.4rem; }
@@ -27,7 +27,7 @@
 .dhb-img { display: flex; align-items: center; gap: 0.4rem; }
 .dhb-img img { width: 36px; height: 36px; border: none; object-fit: contain; }
 
-.dhb-recipe { border: 1px solid var(--color-border, #7a7971); border-radius: 6px; padding: 0.5rem 0.75rem; display: flex; flex-direction: column; gap: 0.4rem; }
+.dhb-recipe { border: 1px solid var(--das-line, var(--color-border, #7a7971)); border-radius: 6px; padding: 0.5rem 0.75rem; display: flex; flex-direction: column; gap: 0.4rem; }
 .dhb-recipe header { display: flex; align-items: center; }
 .dhb-recipe h4 { margin: 0; flex: 1; }
 .dhb-icon { flex: 0 0 auto; width: auto; padding: 0 0.4rem; }
@@ -47,13 +47,13 @@
 .dhb-add h5 { margin: 0 0 0.2rem; }
 .dhb-add button { width: auto; margin: 0 0.25rem 0.25rem 0; }
 
-.dhb-base { border-left: 3px solid var(--color-border-highlight, #ff6400); padding-left: 0.5rem; }
+.dhb-base { border-left: 3px solid var(--das-accent, var(--color-border-highlight, #ff6400)); padding-left: 0.5rem; }
 .dhb-step pre { max-height: 14rem; overflow: auto; font-size: 11px; white-space: pre-wrap; }
 
-.dhb-error { color: var(--color-level-error, #c33); }
+.dhb-error { color: var(--das-ko, var(--color-level-error, #c33)); }
 .dhb-error ul { margin: 0.2rem 0 0; }
-.dhb-warn { color: var(--color-level-warning, #c90); }
-.dhb-ok { color: var(--color-level-success, #393); margin: 0; }
+.dhb-warn { color: var(--das-warn, var(--color-level-warning, #c90)); }
+.dhb-ok { color: var(--das-ok, var(--color-level-success, #393)); margin: 0; }
 
 .directory .header-actions .dhb-open { flex: 0 0 100%; }
 
@@ -61,14 +61,14 @@
 .dhb-pack header { gap: 0.4rem; }
 .dhb-pack .dhb-toggle { display: flex; align-items: center; gap: 0.25rem; flex: 0 0 auto; font-size: var(--font-size-12, 12px); }
 .dhb-pack-state { margin: 0; font-weight: bold; font-size: var(--font-size-12, 12px); }
-.dhb-pack-on { border-left: 4px solid #3a9b4b; }
+.dhb-pack-on { border-left: 4px solid var(--das-ok, #3a9b4b); }
 .dhb-pack-off { opacity: 0.7; }
-.dhb-pack-blocked { border-left: 4px solid #c0392b; }
+.dhb-pack-blocked { border-left: 4px solid var(--das-ko, #c0392b); }
 .dhb-reasons { margin: 0; padding-left: 1.2rem; font-size: var(--font-size-12, 12px); }
 .dhb-summary { width: 100%; border-collapse: collapse; }
 .dhb-summary th { text-align: left; width: 40%; font-weight: bold; }
-.dhb-summary th, .dhb-summary td { padding: 0.15rem 0.4rem; border-bottom: 1px solid var(--color-border, #7a7971); }
-.dhb-summary tr.dhb-bad td { color: #c0392b; font-weight: bold; }
+.dhb-summary th, .dhb-summary td { padding: 0.15rem 0.4rem; border-bottom: 1px solid var(--das-line, var(--color-border, #7a7971)); }
+.dhb-summary tr.dhb-bad td { color: var(--das-ko, #c0392b); font-weight: bold; }
 .dhb-ids { display: flex; flex-wrap: wrap; gap: 0.25rem; }
 
 /* Homebrew conditions editor. */

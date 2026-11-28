@@ -30,7 +30,7 @@ export class Creator extends ApplicationV2 {
 
   static DEFAULT_OPTIONS = {
     id: `${MODULE_ID}-creator-{id}`,
-    classes: ["dhb-creator"],
+    classes: ["dhb-creator", "das-themed"],
     window: { icon: "fa-solid fa-flask", resizable: true },
     position: { width: 640, height: 720 },
     actions: {
@@ -390,6 +390,7 @@ export class Creator extends ApplicationV2 {
     const item = creation.uuid ? await fromUuid(creation.uuid) : null;
     const box = item ? `<label class="dhb-check"><input type="checkbox" name="deleteItem" checked> ${escape(loc("Supprimer.Objet"))}</label>` : "";
     const answer = await DialogV2.confirm({
+      classes: ["das-themed"],
       window: { title: loc("Supprimer.Titre", { name: creation.name }), icon: "fa-solid fa-trash" },
       content: `<p>${escape(loc("Supprimer.Confirmer", { name: creation.name }))}</p>
         <p class="dhb-hint">${escape(loc("Supprimer.Copies"))}</p>${box}`,
