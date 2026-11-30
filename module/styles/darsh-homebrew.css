@@ -70,3 +70,17 @@
 .dhb-summary th, .dhb-summary td { padding: 0.15rem 0.4rem; border-bottom: 1px solid var(--das-line, var(--color-border, #7a7971)); }
 .dhb-summary tr.dhb-bad td { color: var(--das-ko, #c0392b); font-weight: bold; }
 .dhb-ids { display: flex; flex-wrap: wrap; gap: 0.25rem; }
+
+/* Verdict window (apps/verdict.mjs). */
+.dhb-verdict-head { display: flex; align-items: center; gap: 0.5rem; }
+.dhb-verdict-head h3 { flex: 1; margin: 0; }
+.dhb-verdict-status { margin: 0; padding: 0.4rem 0.6rem; border-left: 4px solid var(--das-line, var(--color-border, #7a7971)); }
+.dhb-verdict-status.dhb-verdict-rules { border-left-color: var(--das-ok, var(--color-level-success, #393)); }
+.dhb-verdict-status.dhb-verdict-data { border-left-color: var(--das-warn, var(--color-level-warning, #c90)); }
+td.dhb-verdict-rules { color: var(--das-ok, var(--color-level-success, #393)); }
+td.dhb-verdict-data { color: var(--das-warn, var(--color-level-warning, #c90)); }
+.dhb-verdict-redundant { text-decoration: line-through; opacity: 0.65; }
+.dhb-verdict-row { cursor: pointer; }
+.dhb-verdict-row:hover td { text-decoration: underline; }
+.dhb-verdict-table td, .dhb-verdict-table th { text-align: left; padding: 0.15rem 0.4rem; }
+.dhb-verdict-caveat { margin-top: auto; }

@@ -1,0 +1,81 @@
+import { describe, it, expect } from "vitest";
+import { describeVerdict, originOf, summarizeActor, ORIGIN_KINDS, STATUSES } from "../module/scripts/core/verdict.mjs";
+import { existsSync } from "node:fs";
+import { resolve } from "node:path";
+import { pathToFileURL } from "node:url";
+import { CORE } from "./das-core.mjs";
+
+const OWN = "darsh-homebrew";
+const ctx = { ownSource: OWN };
+const base = { status: "none", applies: true, identifier: "frost-wave", identifierFrom: "item", layers: [], keys: [], dataOnly: false,
+  data: { activities: {}, effects: 0 } };
+
+describe("item verdict, in the workshop's words", () => {
+  it("names who brings a layer", () => {
+    expect(originOf({ layer: "shipped", source: null }, OWN)).toEqual({ kind: "engine", id: null });
+    expect(originOf({ layer: "registered", source: OWN }, OWN)).toEqual({ kind: "creations", id: null });
+    expect(originOf({ layer: "registered", source: "pack:winter" }, OWN)).toEqual({ kind: "pack", id: "winter" });
+    expect(originOf({ layer: "registered", source: "some-module" }, OWN)).toEqual({ kind: "module", id: "some-module" });
+    for ( const layer of ["text", "enchant", "world", "item"] ) expect(originOf({ layer, source: null }, OWN)).toEqual({ kind: layer, id: null });
+    expect(ORIGIN_KINDS).toContain(originOf({ layer: "world", source: null }, OWN).kind);
+  });
+
+  it("no verdict (older engine): nothing to show", () => {
+    expect(describeVerdict(null, ctx)).toBe(null);
+  });
+
+  it("rules: origins with their keys, redundant ones marked, and the note for a table that repeats the engine", () => {
+    const view = describeVerdict({ ...base, status: "rules", keys: ["recast", "aura"], layers: [
+      { layer: "shipped", source: null, keys: ["recast"], redundant: [] },
+      { layer: "registered", source: "pack:winter", keys: ["recast", "aura"], redundant: ["recast"] }
+    ] }, ctx);
+    expect(view.status).toBe("rules");
+    expect(view.origins).toEqual([
+      { kind: "engine", id: null, keys: [{ key: "recast", redundant: false }] },
+      { kind: "pack", id: "winter", keys: [{ key: "recast", redundant: true }, { key: "aura", redundant: false }] }
+    ]);
+    expect(view.notes).toEqual(["Redundant"]);
+  });
+
+  it("notes: content not applied at this level, data fix only, no identifier", () => {
+    expect(describeVerdict({ ...base, status: "rules", applies: false, layers: [{ layer: "world", source: null, keys: ["recast"], redundant: [] }] }, ctx).notes).toEqual(["NotApplied"]);
+    expect(describeVerdict({ ...base, status: "data", dataOnly: true, data: { activities: { save: 1 }, effects: 0 } }, ctx).notes).toEqual(["DataOnly"]);
+    expect(describeVerdict({ ...base, identifier: null, identifierFrom: null }, ctx).notes).toEqual(["NoIdentifier"]);
+    // A status applied or not only matters when there are rules.
+    expect(describeVerdict({ ...base, status: "data", applies: false, data: { activities: { attack: 1 }, effects: 0 } }, ctx).notes).toEqual([]);
+  });
+
+  it("data: the activities by type; an unknown status or identifier origin is not passed on", () => {
+    const view = describeVerdict({ ...base, status: "data", data: { activities: { attack: 1, save: 2 }, effects: 3 } }, ctx);
+    expect(view.activities).toEqual([{ type: "attack", count: 1 }, { type: "save", count: 2 }]);
+    expect(view.effects).toBe(3);
+    const odd = describeVerdict({ ...base, status: "tested", identifierFrom: "elsewhere" }, ctx);
+    expect(odd.status).toBe("none");
+    expect(odd.identifierFrom).toBe(null);
+  });
+
+  it("an actor: nothing-to-automate items counted, the others from the least to the most covered", () => {
+    const rules = { ...base, status: "rules", layers: [{ layer: "shipped", source: null, keys: ["recast"], redundant: [] }] };
+    const data = { ...base, status: "data", data: { activities: { attack: 1 }, effects: 0 } };
+    const out = summarizeActor([{ id: "a", name: "Zeal", verdict: rules }, { id: "b", name: "Rope", verdict: base },
+      { id: "c", name: "Bolt", verdict: data }, { id: "d", name: "Arc", verdict: data }, { id: "e", name: "Old", verdict: null }], ctx);
+    expect(out.counts).toEqual({ rules: 1, data: 2, none: 1 });
+    expect(out.rows.map(r => r.name)).toEqual(["Arc", "Bolt", "Zeal"]);
+  });
+});
+
+/** The engine's own verdict, when its code is at hand and has it: the workshop reads the real thing, not a guess of its shape. */
+describe("with the engine's verdict", async () => {
+  const file = resolve(CORE, "module/scripts/core/content/verdict.mjs");
+  const mod = existsSync(file) ? await import(pathToFileURL(file).href) : null;
+  it.skipIf(!mod)("statuses and layers are the ones the workshop knows", () => {
+    expect([...mod.VERDICT_STATUSES]).toEqual([...STATUSES]);
+    const verdict = mod.verdictFrom({ identifier: { id: "frost-wave", from: "item" }, activities: ["save"], layers: [
+      { layer: "shipped", entry: { recast: true } }, { layer: "registered", source: "pack:winter", entry: { recast: true } }] });
+    const view = describeVerdict(verdict, ctx);
+    expect(view.status).toBe("rules");
+    expect(view.origins.map(o => o.kind)).toEqual(["engine", "pack"]);
+    expect(view.notes).toEqual(["Redundant"]);
+    for ( const layer of mod.VERDICT_LAYERS ) expect(ORIGIN_KINDS).toContain(originOf({ layer, source: "x" }, OWN).kind);
+  });
+});

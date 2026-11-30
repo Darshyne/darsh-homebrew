@@ -1,0 +1,70 @@
+/**
+ * The verdict window (apps/verdict.mjs) over the engine's `api.content.verdict` — synthetic pack, built here: no third-party data.
+ *
+ *  - The Sorcerer's actor: the engine gives a verdict on each item; the window lists those with rules or activities and counts the rest.
+ *  - An item with rules: the window names DAS · Core (or another origin) and its keys, and carries the "not tested" caveat.
+ *  - An item resolved by its data alone: a pack that declares a rule under its identifier makes it "rules", the window names the pack
+ *    by its title; pack removed, the item is "data" again.
+ *
+ * Needs an engine with `api.content.verdict`: skipped otherwise.
+ * Run with the engine's runner: `node tools/scenario.mjs "../Foundry dnd5e homebrew/tools/scenarios"` (from the engine's repository).
+ */
+const PACK = "verdict-das-pack";
+const TITLE = "Verdict test pack";
+
+export default {
+  name: "homebrew — verdict window (an actor's items, an item with rules, a pack naming itself, removed)",
+
+  async run(ctx) {
+    const hb = async (fn, args={}) => {
+      const r = await ctx.call("call-module-api", { moduleId: "darsh-homebrew", fn, args, waitMs: 8000 });
+      if ( !r.settled ) throw new Error(`darsh-homebrew.${fn}: no answer`);
+      return r.result;
+    };
+    const sorc = await ctx.token("Ensorceleur");
+    const { data: tok } = await ctx.call("get-scene-object", { type: "Token", objectId: sorc.id });
+    const uuid = `Actor.${tok.actorId}`;
+
+    const first = await hb("verdict", { uuid });
+    if ( !first.supported ) { ctx.log("this engine has no api.content.verdict: not applicable"); return; }
+    await hb("paquetRetirer", { id: PACK });
+    ctx.restore(() => hb("paquetRetirer", { id: PACK }));
+    ctx.restore(() => hb("fermer"));
+
+    // --- The actor ---------------------------------------------------------------------------------------------------
+    const ruled = first.items.filter(i => i.verdict?.status === "rules");
+    const plain = first.items.filter(i => (i.verdict?.status === "data") && !i.verdict.keys.length && i.verdict.identifier);
+    ctx.expect(first.items.length && first.items.every(i => i.verdict), `a verdict for each of the ${first.items.length} items`);
+    ctx.expect(ruled.length > 0, `some items have rules (${ruled.length})`);
+    const list = await hb("verdictFenetre", { uuid });
+    ctx.expect(!!list.texte && ruled.slice(0, 3).every(i => list.texte.includes(i.name)), "the list names the items with rules");
+    ctx.expect(list.texte.includes(String(ruled.length)), `the count line gives the ${ruled.length} items with rules`);
+
+    // --- An item with rules ------------------------------------------------------------------------------------------
+    const shipped = ruled.find(i => i.verdict.layers.some(l => l.layer === "shipped")) ?? ruled[0];
+    const detail = await hb("verdictFenetre", { uuid, itemId: shipped.id });
+    ctx.expect(detail.texte.includes(shipped.name) && detail.texte.includes(shipped.verdict.identifier), `item view: ${shipped.name}, its identifier`);
+    ctx.expect(shipped.verdict.layers.flatMap(l => l.keys).every(k => detail.texte.includes(k)), `its keys are shown (${shipped.verdict.keys.join(", ")})`);
+    ctx.expect(/DAS · Core/.test(detail.texte) === shipped.verdict.layers.some(l => l.layer === "shipped"), "DAS · Core named as origin when it ships the rule");
+    ctx.expect(/tested|testée/.test(detail.texte), "the caveat: declared, not tested");
+
+    // --- A pack names itself -----------------------------------------------------------------------------------------
+    const target = plain.find(i => plain.filter(o => o.verdict.identifier === i.verdict.identifier).length === 1);
+    if ( !target ) { ctx.log("no item resolved by its data alone: pack steps skipped"); return; }
+    const id = target.verdict.identifier;
+    const pack = { format: "das-pack", formatVersion: 1, id: PACK, title: TITLE, version: "1.0.0", authors: ["Scenario"], license: "MIT",
+      contentVersion: 1, requires: { "dnd5e-combat": ">=0.200.0", modules: [] }, sources: {}, rules: { [id]: { noReactions: true } } };
+    const imported = await hb("paquetImporter", { json: JSON.stringify(pack) });
+    ctx.expect(imported.imported === true, `pack imported, a rule under "${id}" (${target.name})`);
+    const after = (await hb("verdict", { uuid })).items.find(i => i.id === target.id).verdict;
+    ctx.expect((after.status === "rules") && after.layers.some(l => l.source === `pack:${PACK}`), `the engine reads the pack's rule (${after.status}, ${JSON.stringify(after.layers)})`);
+    await hb("fermer");
+    const named = await hb("verdictFenetre", { uuid, itemId: target.id });
+    ctx.expect(named.texte.includes(TITLE) && named.texte.includes("noReactions"), "the window names the pack by its title, and its key");
+
+    await hb("paquetRetirer", { id: PACK });
+    const back = (await hb("verdict", { uuid })).items.find(i => i.id === target.id).verdict;
+    ctx.expect((back.status === "data") && !back.layers.length, `pack removed: data again (${back.status})`);
+    await hb("fermer");
+  }
+};

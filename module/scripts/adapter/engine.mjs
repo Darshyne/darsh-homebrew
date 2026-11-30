@@ -28,6 +28,16 @@ export function entryOf(item) {
   return content()?.of(item)?.entry ?? null;
 }
 
+/** Does the engine give a verdict on an item (`api.content.verdict`, a more recent engine)? */
+export function verdictSupported() {
+  return typeof content()?.verdict === "function";
+}
+
+/** What the engine reads for an item, layer by layer; null when it cannot tell. */
+export function verdictOf(item) {
+  return content()?.verdict?.(item) ?? null;
+}
+
 /**
  * Une automatisation existe-t-elle déjà sous cet identifiant, venue d'ailleurs que de cet atelier (contenu livré par le moteur,
  * ou un autre module) ? `shipped` est le contenu en vigueur, tables enregistrées comprises — la nôtre aussi : on l'écarte.

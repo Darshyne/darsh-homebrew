@@ -10,6 +10,7 @@ import { install, homebrewPack } from "./adapter/compendium.mjs";
 import { registerRegistry, refresh, currentTable, packProblems } from "./runtime/registry.mjs";
 import { Creator } from "./apps/creator.mjs";
 import { PacksManager, warnPackProblems } from "./apps/packs.mjs";
+import { VerdictWindow } from "./apps/verdict.mjs";
 import * as packs from "./runtime/packs.mjs";
 import * as engine from "./adapter/engine.mjs";
 import * as workshop from "./runtime/workshop.mjs";
@@ -98,6 +99,18 @@ Hooks.once("ready", () => {
         const of = item ? engine.content()?.of(item) : null;
         return of ? { identifier: of.identifier, layers: of.layers, entry: of.entry } : null;
       },
+      /** The engine's verdict on a document (uuid): an item, or each item of an actor — as the window shows it. */
+      verdict: async ({ uuid }) => {
+        const doc = await fromUuid(uuid);
+        const items = (doc?.documentName === "Actor") ? Array.from(doc.items) : (doc ? [doc] : []);
+        return { supported: engine.verdictSupported(), items: items.map(item => ({ id: item.id, name: item.name, verdict: engine.verdictOf(item) })) };
+      },
+      /** Opens the verdict window on a document (uuid), optionally on one item of the actor, and returns its text. */
+      verdictFenetre: async ({ uuid, itemId=null }) => {
+        const app = await VerdictWindow.open(await fromUuid(uuid));
+        if ( itemId && app ) { app.itemId = itemId; await app.render(); }
+        return { id: app?.id ?? null, texte: app?.element?.innerText ?? null };
+      },
       /** Ouvre le créateur et rend son texte (et ses boutons) après rendu. */
       ouvrir: async ({ identifier=null }={}) => {
         const app = await Creator.open(identifier);
@@ -106,7 +119,7 @@ Hooks.once("ready", () => {
       /** Le texte de toutes les fenêtres du créateur ouvertes. */
       fenetres: () => Array.from(foundry.applications.instances.values()).filter(a => a instanceof Creator)
         .map(a => ({ id: a.id, step: a.draft?.step, texte: a.element?.innerText })),
-      fermer: () => Promise.all(Array.from(foundry.applications.instances.values()).filter(a => (a instanceof Creator) || (a instanceof PacksManager)).map(a => a.close())),
+      fermer: () => Promise.all(Array.from(foundry.applications.instances.values()).filter(a => (a instanceof Creator) || (a instanceof PacksManager) || (a instanceof VerdictWindow)).map(a => a.close())),
       // --- Packs (SPEC §8.5) : `json` est le texte du fichier (ou l'objet). -----------------------------------------------------
       /** Le résumé que le MJ verrait avant d'accepter. */
       paquetApercu: ({ json }) => packs.previewPack(json),
@@ -147,10 +160,22 @@ Hooks.once("ready", () => {
 // `ItemSheet5e` (module/applications/item/item-sheet.mjs:21).
 Hooks.on("getHeaderControlsItemSheet5e", (app, controls) => {
   if ( !game.user.isGM ) return;
+  // What DAS reads for this item, whatever it is (engine with `api.content.verdict`).
+  if ( engine.verdictSupported() ) controls.push({ icon: "fa-solid fa-magnifying-glass", label: loc("Verdict.Bouton"), action: "dhbVerdict",
+    onClick: () => VerdictWindow.open(app.document) });
   const identifier = creationIdOf(app.document);
   if ( !identifier ) return;
   controls.push({ icon: "fa-solid fa-flask", label: loc("Fiche.Automatisation"), action: "dhbAutomation",
     onClick: () => Creator.open(identifier) });
+});
+
+// Header of an actor sheet: the verdict on each of its items. dnd5e 6 `BaseActorSheet`
+// (module/applications/actor/api/base-actor-sheet.mjs:55), parent of the character, NPC and vehicle sheets — the core calls the
+// hook for every class of the chain (client/applications/api/application.mjs, `#callHooks`).
+Hooks.on("getHeaderControlsBaseActorSheet", (app, controls) => {
+  if ( !game.user.isGM || !engine.verdictSupported() ) return;
+  controls.push({ icon: "fa-solid fa-magnifying-glass", label: loc("Verdict.BoutonActeur"), action: "dhbVerdict",
+    onClick: () => VerdictWindow.open(app.document) });
 });
 
 // Bouton « Créer » dans le répertoire des items (`.header-actions`, templates/sidebar/directory/header.hbs:4).
