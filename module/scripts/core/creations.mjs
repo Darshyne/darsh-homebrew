@@ -16,6 +16,21 @@ export const STORE_VERSION = 1;
 
 const isObject = v => (typeof v === "object") && (v !== null) && !Array.isArray(v);
 
+/**
+ * The text a draft was read from, as a creation keeps it: `{ fingerprint, language }` — the fingerprint the engine's reader
+ * gave the text (`t1:…`), and the language it read ("en", "fr", or null). null when there is none or when it is malformed.
+ */
+export function normalizeSource(raw) {
+  if ( !isObject(raw) || (typeof raw.fingerprint !== "string") || !/^t\d+:[0-9a-f]{8,}$/.test(raw.fingerprint) ) return null;
+  return { fingerprint: raw.fingerprint, language: (typeof raw.language === "string") ? raw.language : null };
+}
+
+/** Has the text a creation was drafted from changed? Never true without a stored fingerprint, or when the current one is unknown. */
+export function sourceChanged(creation, currentFingerprint) {
+  const stored = normalizeSource(creation?.source)?.fingerprint;
+  return !!stored && (typeof currentFingerprint === "string") && !!currentFingerprint && (stored !== currentFingerprint);
+}
+
 /** Le rangement, toujours bien formé (un réglage vide ou d'une autre version donne un rangement vide). */
 export function normalizeStore(raw) {
   if ( !isObject(raw) || (raw.v !== STORE_VERSION) || !isObject(raw.entries) ) return { v: STORE_VERSION, entries: {} };
@@ -30,6 +45,9 @@ export function normalizeStore(raw) {
       keepBase: c.keepBase !== false,
       recipesVersion: Number.isInteger(c.recipesVersion) ? c.recipesVersion : 1
     };
+    // Optional (Homebrew ++ lot 4): the text this creation's automation was drafted from. A creation without it stays as it was.
+    const source = normalizeSource(c.source);
+    if ( source ) entries[id].source = source;
   }
   return { v: STORE_VERSION, entries };
 }

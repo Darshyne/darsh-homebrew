@@ -24,9 +24,11 @@ export const NATURES = Object.freeze({
  * Les données de l'item : la copie du modèle sans son identité (id, source, traduction, règles posées en flags), ou un item
  * vierge de la nature choisie.
  */
-export async function itemData({ sourceUuid=null, nature="spell", name, img="", identifier }) {
+export async function itemData({ sourceUuid=null, nature="spell", name, img="", identifier, data: built=null }) {
   let data;
-  if ( sourceUuid ) {
+  // Item data built elsewhere (a pasted text read by the engine, runtime/reader.mjs): taken as is.
+  if ( built ) data = structuredClone(built);
+  else if ( sourceUuid ) {
     const source = await fromUuid(sourceUuid);
     if ( !source ) throw new Error(`template not found: ${sourceUuid}`);
     data = source.toObject();
@@ -70,14 +72,14 @@ export function identityNotices({ identifier }) {
  * Crée l'item dans le compendium et range la création, sans recette. `base` : l'automatisation reprise du modèle.
  * @returns {Promise<Item>}
  */
-export async function createCreation({ sourceUuid=null, nature="spell", name, img="", identifier, override=false, base, keepBase=true }) {
+export async function createCreation({ sourceUuid=null, nature="spell", name, img="", identifier, override=false, base, keepBase=true, data=null }) {
   const problems = identityProblems({ name, identifier, override });
   if ( problems.length ) throw new Error(problems.map(([k]) => k).join(", "));
   const pack = homebrewPack();
   if ( !pack ) throw new Error("Homebrew compendium missing");
   // Sans base fournie, celle du modèle : son automatisation en vigueur (toutes couches).
-  if ( base === undefined ) base = sourceUuid ? engine.entryOf(await fromUuid(sourceUuid)) : null;
-  const item = await createItem(pack, await itemData({ sourceUuid, nature, name, img, identifier }));
+  if ( base === undefined ) base = (sourceUuid && !data) ? engine.entryOf(await fromUuid(sourceUuid)) : null;
+  const item = await createItem(pack, await itemData({ sourceUuid, nature, name, img, identifier, data }));
   if ( !item ) throw new Error("item creation refused");
   await saveCreation(identifier, { uuid: item.uuid, name: item.name, recipes: [], base, keepBase, recipesVersion: engine.recipes().version });
   return item;
@@ -94,11 +96,17 @@ export function preview(identifier, { recipes=[], base=null, keepBase=true }) {
   return { entry, issues, invalid, problems: [...errors, ...invalid] };
 }
 
-/** Enregistre l'automatisation d'une création existante ; refusé si elle a des erreurs. */
-export async function saveAutomation(identifier, { recipes=[], keepBase=null, name=null }={}) {
+/**
+ * Enregistre l'automatisation d'une création existante ; refusé si elle a des erreurs.
+ * `source` (Homebrew ++ lot 4) : the text a draft was read from, `{ fingerprint, language }` — kept with the creation when given,
+ * removed with `null`, left as it is when omitted.
+ */
+export async function saveAutomation(identifier, { recipes=[], keepBase=null, name=null, source }={}) {
   const current = creationOf(identifier);
   if ( !current ) throw new Error(`no creation "${identifier}"`);
   const next = { ...current, recipes, keepBase: keepBase ?? current.keepBase, name: name ?? current.name, recipesVersion: engine.recipes().version };
+  if ( source === null ) delete next.source;
+  else if ( source !== undefined ) next.source = source;
   const { problems } = preview(identifier, next);
   if ( problems.length ) return { saved: false, problems };
   await saveCreation(identifier, next);

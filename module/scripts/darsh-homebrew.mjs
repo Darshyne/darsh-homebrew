@@ -11,15 +11,13 @@ import { registerRegistry, refresh, currentTable, packProblems } from "./runtime
 import { Creator } from "./apps/creator.mjs";
 import { PacksManager, warnPackProblems } from "./apps/packs.mjs";
 import { VerdictWindow } from "./apps/verdict.mjs";
+import { PasteWindow } from "./apps/paste.mjs";
+import * as reader from "./runtime/reader.mjs";
 import * as packs from "./runtime/packs.mjs";
 import * as engine from "./adapter/engine.mjs";
 import * as workshop from "./runtime/workshop.mjs";
 
-/** L'identifiant d'une création que cet item porte (copie posée sur une fiche comprise), ou null. */
-function creationIdOf(item) {
-  const id = engine.content()?.identifierOf?.(item)?.id ?? item?.system?.identifier;
-  return (id && readStore().entries[id]) ? id : null;
-}
+const creationIdOf = reader.creationIdOf;
 
 Hooks.once("init", () => {
   registerSettings(() => refresh());
@@ -41,7 +39,9 @@ Hooks.once("setup", () => {
         { id: "packs", icon: "fa-solid fa-box-open", name: "DHB.Reglages.Paquets.Nom", hint: "DHB.Reglages.Paquets.Aide",
           button: "DHB.Reglages.Paquets.Bouton", open: () => PacksManager.open() },
         { id: "creator", icon: "fa-solid fa-flask", name: "DHB.Reglages.Createur.Nom", hint: "DHB.Reglages.Createur.Aide",
-          button: "DHB.Reglages.Createur.Bouton", open: () => Creator.open() }
+          button: "DHB.Reglages.Createur.Bouton", open: () => Creator.open() },
+        { id: "paste", icon: "fa-solid fa-paste", name: "DHB.Reglages.Coller.Nom", hint: "DHB.Reglages.Coller.Aide",
+          button: "DHB.Reglages.Coller.Bouton", open: () => PasteWindow.open() }
       ] }]
     });
   }
@@ -60,6 +60,8 @@ Hooks.once("ready", () => {
     open: identifier => Creator.open(identifier ?? null),
     /** Ouvre la fenêtre des packs d'automatisation. */
     packs: () => PacksManager.open(),
+    /** Opens the "paste a text" window (creation from a pasted text). */
+    paste: () => PasteWindow.open(),
     /** Les créations de ce monde (rangement brut). */
     creations: () => readStore().entries,
     /** La table enregistrée auprès du moteur. */
@@ -111,6 +113,51 @@ Hooks.once("ready", () => {
         if ( itemId && app ) { app.itemId = itemId; await app.render(); }
         return { id: app?.id ?? null, texte: app?.element?.innerText ?? null };
       },
+      // --- Reading texts (Homebrew ++ lot 4) ---------------------------------------------------------------------------------------
+      /** The draft of an item's text (uuid), read now: `{ draft, status, source }`, or null with an engine that cannot read. */
+      lire: async ({ uuid }) => {
+        const read = reader.draftOfItem(await fromUuid(uuid));
+        return read ? { draft: read.draft, status: read.status, source: read.source } : null;
+      },
+      /** Reads an item's text and saves its ticked proposals as the automation of its creation, with the text's fingerprint. */
+      brouillonEnregistrer: async ({ identifier }) => {
+        const creation = readStore().entries[identifier];
+        const read = creation?.uuid ? reader.draftOfItem(await fromUuid(creation.uuid)) : null;
+        if ( !read ) return { saved: false, problems: ["no reading"] };
+        return { ...(await reader.saveDraft(identifier, read.draft)), draft: read.draft };
+      },
+      /** Has the text this creation's draft was read from changed? */
+      texteChange: async ({ identifier }) => {
+        const creation = readStore().entries[identifier];
+        return reader.sourceTextChanged(identifier, creation?.uuid ? await fromUuid(creation.uuid) : null);
+      },
+      /** A pasted text, read: fields, marks, notes and draft (what the review screen shows). */
+      collerLire: ({ text, language=null, nature=null }) => {
+        const r = reader.readPasted(text, { language, nature });
+        return r ? { fields: r.fields, marks: r.marks, notes: r.notes, draft: r.draft, nature: r.reading.nature, fingerprint: r.reading.fingerprint } : null;
+      },
+      /** Creates the item of a pasted text (fields as read, or corrected) and returns its uuid. */
+      collerCreer: async ({ text, language=null, nature=null, identifier=null, fields=null }) => {
+        const r = reader.readPasted(text, { language, nature });
+        if ( !r ) return null;
+        const item = await reader.createFromText({ reading: r.reading, fields: fields ?? r.fields, identifier });
+        return { uuid: item.uuid, identifier: item.system.identifier };
+      },
+      /** Opens the paste window on a text, at its review screen, and returns its text. */
+      collerFenetre: async ({ text, language="auto", nature="auto" }) => {
+        const app = await PasteWindow.open();
+        Object.assign(app.state, { text, language, nature });
+        await app.render();
+        app.element.querySelector("[data-action=\"read\"]")?.click();
+        await new Promise(resolve => setTimeout(resolve, 300));
+        return { id: app.id, step: app.state.step, texte: app.element?.innerText ?? null };
+      },
+      /** Opens the creator on a creation with its draft read, and returns its text. */
+      brouillonFenetre: async ({ identifier }) => {
+        const app = await Creator.open(identifier, { read: true });
+        await new Promise(resolve => setTimeout(resolve, 300));
+        return { id: app?.id ?? null, texte: app?.element?.innerText ?? null, recettes: app?.draft?.recipes ?? null };
+      },
       /** Ouvre le créateur et rend son texte (et ses boutons) après rendu. */
       ouvrir: async ({ identifier=null }={}) => {
         const app = await Creator.open(identifier);
@@ -135,7 +182,7 @@ Hooks.once("ready", () => {
       /** Le texte de toutes les fenêtres du créateur ouvertes. */
       fenetres: () => Array.from(foundry.applications.instances.values()).filter(a => a instanceof Creator)
         .map(a => ({ id: a.id, step: a.draft?.step, texte: a.element?.innerText })),
-      fermer: () => Promise.all(Array.from(foundry.applications.instances.values()).filter(a => (a instanceof Creator) || (a instanceof PacksManager) || (a instanceof VerdictWindow)).map(a => a.close())),
+      fermer: () => Promise.all(Array.from(foundry.applications.instances.values()).filter(a => (a instanceof Creator) || (a instanceof PacksManager) || (a instanceof VerdictWindow) || (a instanceof PasteWindow)).map(a => a.close())),
       // --- Packs (SPEC §8.5) : `json` est le texte du fichier (ou l'objet). -----------------------------------------------------
       /** Le résumé que le MJ verrait avant d'accepter. */
       paquetApercu: ({ json }) => packs.previewPack(json),

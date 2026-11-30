@@ -118,3 +118,24 @@ export function settingsWindow() {
   const fn = game.modules.get(ENGINE_ID)?.api?.settings?.registerWindow;
   return typeof fn === "function" ? fn : null;
 }
+
+/** Does the engine read texts on demand (`api.content.readText` and `reading`, a more recent engine)? */
+export function readerSupported() {
+  const api = content();
+  return (typeof api?.readText === "function") && (typeof api?.reading === "function");
+}
+
+/** What a text asks for, read by the engine's reader; null when the engine cannot read. Nothing is applied. */
+export function readText(input) {
+  return content()?.readText?.(input) ?? null;
+}
+
+/** The reading of a living item beside its verdict: `{ reading, verdict, view, source }`, or null. */
+export function readingOf(item, options) {
+  return content()?.reading?.(item, options) ?? null;
+}
+
+/** The fingerprint of the text a reading of this item would be made from ("" when the engine cannot tell). */
+export function textFingerprintOf(item) {
+  return content()?.textFingerprint?.(item) ?? "";
+}

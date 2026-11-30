@@ -16,6 +16,9 @@ import { homebrewPack, createPack } from "../adapter/compendium.mjs";
 import { NATURES, identityProblems, identityNotices, createCreation, preview, saveAutomation, removeCreation } from "../runtime/workshop.mjs";
 import * as engine from "../adapter/engine.mjs";
 import { recipeBlock, catalogue, filterCatalogue, describeIssue } from "./automation-form.mjs";
+import { sourceOf } from "../core/draft.mjs";
+import { draftOfItem, sourceTextChanged } from "../runtime/reader.mjs";
+import { draftPanel } from "./reading-panel.mjs";
 
 const { ApplicationV2, DialogV2 } = foundry.applications.api;
 
@@ -46,23 +49,45 @@ export class Creator extends ApplicationV2 {
       removeClause: Creator.#onRemoveClause,
       save: Creator.#onSave,
       deleteCreation: Creator.#onDeleteCreation,
-      recreatePack: Creator.#onRecreatePack
+      recreatePack: Creator.#onRecreatePack,
+      readText: Creator.#onReadText,
+      toggleProposal: Creator.#onToggleProposal,
+      pasteText: Creator.#onPasteText
     }
   };
 
   /** Ouvre le créateur ; une création déjà ouverte est ramenée au premier plan. */
-  static open(identifier=null) {
+  static open(identifier=null, { read=false }={}) {
     if ( !game.user.isGM ) return ui.notifications.warn(loc("Refus.MJSeul"));
     if ( identifier ) {
       const open = foundry.applications.instances.get(`${MODULE_ID}-creator-${identifier}`);
-      if ( open ) return open.bringToFront();
+      if ( open ) {
+        open.bringToFront();
+        if ( read ) { open.pendingRead = true; open.render(); }
+        return open;
+      }
     }
-    return new Creator({ identifier, id: `${MODULE_ID}-creator-${identifier ?? foundry.utils.randomID()}` }).render({ force: true });
+    const app = new Creator({ identifier, id: `${MODULE_ID}-creator-${identifier ?? foundry.utils.randomID()}` });
+    // Lot 4: read the item's text as soon as the item is there (a draft asked for from the verdict window, or after a paste).
+    app.pendingRead = !!read && !!identifier;
+    return app.render({ force: true });
+  }
+
+  /** Opens the creator with this item as the model (as if it had been dropped on it); `read`: draft its text once created. */
+  static openFromItem(item, { read=false }={}) {
+    if ( !game.user.isGM ) return ui.notifications.warn(loc("Refus.MJSeul"));
+    const app = new Creator({ id: `${MODULE_ID}-creator-${foundry.utils.randomID()}` });
+    app.#useSource(item);
+    app.draft.readAfterCreate = !!read;
+    app.draft.step = "identity";
+    return app.render({ force: true });
   }
 
   static #blank() {
     return { step: "start", sourceUuid: null, sourceName: null, base: null, keepBase: true, nature: "spell", name: "", img: "",
-      identifier: "", identifierTouched: false, override: false, itemUuid: null, recipes: [], editing: false, saved: false };
+      identifier: "", identifierTouched: false, override: false, itemUuid: null, recipes: [], editing: false, saved: false,
+      // Lot 4 — `reading`: the draft read from the item's text in this window, `{ draft, status, source, applied }`.
+      reading: null, readAfterCreate: false };
   }
 
   static #stateOf(identifier) {
@@ -82,7 +107,13 @@ export class Creator extends ApplicationV2 {
 
   async _prepareContext() {
     const item = this.draft.itemUuid ? await fromUuid(this.draft.itemUuid) : null;
-    return { item, pack: homebrewPack(), recipes: engine.recipes() };
+    if ( this.pendingRead && item ) {
+      this.pendingRead = false;
+      this.#read(item);
+    }
+    // The text the saved draft was read from has changed: said, never re-read by itself.
+    const textChanged = !!item && (this.draft.step === "automation") && !this.draft.reading && sourceTextChanged(this.draft.identifier, item);
+    return { item, pack: homebrewPack(), recipes: engine.recipes(), textChanged };
   }
 
   async _renderHTML(context) {
@@ -139,10 +170,17 @@ export class Creator extends ApplicationV2 {
       ? `<div class="dhb-source"><i class="fa-solid fa-copy"></i> ${escape(loc("Depart.Source", { name: this.draft.sourceName }))}
           <button type="button" class="dhb-icon" data-action="clearSource" title="${escape(loc("Depart.Oublier"))}"><i class="fa-solid fa-xmark"></i></button></div>`
       : `<div class="dhb-drop"><i class="fa-solid fa-hand-pointer"></i> ${escape(loc("Depart.Deposer"))}</div>`;
+    const reader = engine.readerSupported();
+    const read = (reader && this.draft.sourceUuid) ? `<label class="dhb-check"><input type="checkbox" data-state="readAfterCreate" ${this.draft.readAfterCreate ? "checked" : ""}>
+      ${escape(loc("Lecture.LireApres"))}</label>` : "";
+    const paste = reader ? `<div class="dhb-paste-entry"><p>${escape(loc("Coller.Invite"))}</p>
+      <button type="button" data-action="pasteText"><i class="fa-solid fa-paste"></i> ${escape(loc("Coller.Bouton"))}</button></div>` : "";
     return `<h3>${escape(loc("Depart.Titre"))}</h3>
       <p>${escape(loc("Depart.Explication"))}</p>
       ${source}
-      <p class="dhb-hint">${escape(loc("Depart.Vierge"))}</p>`;
+      ${read}
+      <p class="dhb-hint">${escape(loc("Depart.Vierge"))}</p>
+      ${paste}`;
   }
 
   #nature() {
@@ -215,11 +253,48 @@ export class Creator extends ApplicationV2 {
       ${engine.contentApplies() ? "" : `<p class="dhb-warn">${escape(loc("Automatisation.NiveauInsuffisant"))}</p>`}
       ${item ? "" : `<p class="dhb-warn">${escape(loc("Natif.Introuvable"))}</p>`}
       ${base}
+      ${this.#readingSection(context)}
       ${blocks || `<p class="dhb-hint">${escape(loc("Automatisation.Aucune"))}</p>`}
       <details class="dhb-add" ${s.recipes.length ? "" : "open"}><summary><i class="fa-solid fa-plus"></i> ${escape(loc("Automatisation.Ajouter"))}</summary>
         ${catalogue(recipes, s.recipes.map(r => r.type), this.catalogueQuery)}</details>
       ${verdict}
       <details><summary>${escape(loc("Automatisation.Json"))}</summary><pre>${escape(JSON.stringify(entry, null, 2))}</pre></details>`;
+  }
+
+  /** Lot 4: the "read the text" button, the flag of a changed text, and the draft once read. */
+  #readingSection({ item, textChanged }) {
+    if ( !item || !engine.readerSupported() ) return "";
+    const s = this.draft;
+    const changed = textChanged ? `<p class="dhb-warn"><i class="fa-solid fa-file-pen"></i> ${escape(loc("Lecture.TexteChange"))}</p>` : "";
+    const button = `<button type="button" data-action="readText"><i class="fa-solid fa-book-open-reader"></i> ${escape(loc(s.reading ? "Lecture.Relire" : "Lecture.Lire"))}</button>`;
+    const panel = s.reading ? draftPanel(s.reading.draft, { status: s.reading.status, source: s.reading.source, interactive: true }) : `<p class="dhb-hint">${escape(loc("Lecture.LireAide"))}</p>`;
+    return `<section class="dhb-reading-entry">${changed}${button}${panel}</section>`;
+  }
+
+  /** Reads the item's text and opens its draft: the proposals read word for word are set as recipes. Nothing is saved. */
+  #read(item) {
+    const result = draftOfItem(item);
+    if ( !result ) return ui.notifications.warn(loc("Lecture.MoteurAncien"));
+    const s = this.draft;
+    for ( const recipe of Object.values(s.reading?.applied ?? {}) ) {
+      const at = s.recipes.indexOf(recipe);
+      if ( at >= 0 ) s.recipes.splice(at, 1);
+    }
+    s.reading = { ...result, applied: {} };
+    for ( const p of result.draft.proposals ) if ( p.checked ) p.checked = this.#applyProposal(p);
+    s.saved = false;
+  }
+
+  /** Sets a proposal as a recipe of the creation; false when it cannot be (a recipe that goes only once is already set). */
+  #applyProposal(p) {
+    const s = this.draft;
+    const same = s.recipes.find(r => (r.type === p.type) && (JSON.stringify(r.values ?? {}) === JSON.stringify(p.values)));
+    if ( same ) { s.reading.applied[p.id] = same; return true; }
+    if ( engine.recipes()?.list?.[p.type]?.unique && s.recipes.some(r => r.type === p.type) ) return false;
+    const recipe = { type: p.type, values: structuredClone(p.values) };
+    s.recipes.push(recipe);
+    s.reading.applied[p.id] = recipe;
+    return true;
   }
 
   #footer() {
@@ -300,12 +375,18 @@ export class Creator extends ApplicationV2 {
     if ( data?.type !== "Item" ) return ui.notifications.warn(loc("Depart.PasUnObjet"));
     const item = await fromUuid(data.uuid);
     if ( !item ) return;
+    this.#useSource(item);
+    this.draft.readAfterCreate = engine.readerSupported();
+    this.render();
+  }
+
+  /** This item becomes the model. */
+  #useSource(item) {
     Object.assign(this.draft, {
       sourceUuid: item.uuid, sourceName: item.name, base: engine.entryOf(item), keepBase: true,
       name: loc("Depart.NomCopie", { name: item.name }), img: item.img, identifierTouched: false
     });
     this.draft.identifier = suggestIdentifier(this.draft.name);
-    this.render();
   }
 
   /* ------------------------------------------------------------------ */
@@ -355,7 +436,37 @@ export class Creator extends ApplicationV2 {
     }
     s.step = "native";
     s.saved = true;
+    if ( s.readAfterCreate ) this.pendingRead = true;
     this.render();
+  }
+
+  static async #onReadText() {
+    const item = this.draft.itemUuid ? await fromUuid(this.draft.itemUuid) : null;
+    if ( !item ) return;
+    this.#read(item);
+    this.render();
+  }
+
+  /** A proposal ticked or unticked: its recipe joins or leaves the creation's recipes. */
+  static #onToggleProposal(event, target) {
+    const s = this.draft;
+    const p = s.reading?.draft.proposals.find(x => x.id === Number(target.dataset.proposal));
+    if ( !p ) return;
+    if ( target.checked ) {
+      p.checked = this.#applyProposal(p);
+      if ( !p.checked ) ui.notifications.warn(loc("Lecture.DejaPosee"));
+    } else {
+      const at = s.recipes.indexOf(s.reading.applied[p.id]);
+      if ( at >= 0 ) s.recipes.splice(at, 1);
+      delete s.reading.applied[p.id];
+      p.checked = false;
+    }
+    s.saved = false;
+    this.render();
+  }
+
+  static #onPasteText() {
+    game.modules.get(MODULE_ID)?.api?.paste?.();
   }
 
   static async #onOpenSheet() {
@@ -422,7 +533,9 @@ export class Creator extends ApplicationV2 {
   /** Enregistre la création ; refusé tant qu'elle a des erreurs (le moteur l'écarterait). */
   static async #onSave() {
     const s = this.draft;
-    const { saved } = await saveAutomation(s.identifier, { recipes: s.recipes, keepBase: s.keepBase, name: s.name });
+    // A draft read in this window: the creation keeps the fingerprint of the text it came from.
+    const source = s.reading ? (sourceOf(s.reading.draft) ?? undefined) : undefined;
+    const { saved } = await saveAutomation(s.identifier, { recipes: s.recipes, keepBase: s.keepBase, name: s.name, source });
     if ( !saved ) return ui.notifications.error(loc("Automatisation.PasEnregistre"));
     s.saved = true;
     ui.notifications.info(loc("Automatisation.Enregistre", { name: s.name }));

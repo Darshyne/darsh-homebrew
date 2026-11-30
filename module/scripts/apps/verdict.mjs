@@ -4,7 +4,10 @@
  * here, only the display and the clicks.
  */
 import { MODULE_ID, loc, escape } from "../shared.mjs";
-import { verdictOf, verdictSupported } from "../adapter/engine.mjs";
+import { verdictOf, verdictSupported, readerSupported } from "../adapter/engine.mjs";
+import { draftOfItem, creationIdOf, sourceTextChanged } from "../runtime/reader.mjs";
+import { draftPanel } from "./reading-panel.mjs";
+import { Creator } from "./creator.mjs";
 import { describeVerdict, summarizeActor } from "../core/verdict.mjs";
 import { listPacks } from "../runtime/packs.mjs";
 
@@ -31,13 +34,15 @@ export class VerdictWindow extends ApplicationV2 {
     this.subject = options.document;
     /** An item of the actor opened from the list, or null. */
     this.itemId = null;
+    /** Lot 4 — the readings asked for in this window, by item uuid. Read on demand, never by opening the window. */
+    this.readings = new Map();
   }
 
   static DEFAULT_OPTIONS = {
     classes: ["dhb-creator", "dhb-verdict", "das-themed"],
     window: { icon: "fa-solid fa-magnifying-glass", resizable: true, title: "DHB.Verdict.Titre" },
     position: { width: 560, height: 560 },
-    actions: { item: VerdictWindow.#onItem, back: VerdictWindow.#onBack, sheet: VerdictWindow.#onSheet }
+    actions: { item: VerdictWindow.#onItem, back: VerdictWindow.#onBack, sheet: VerdictWindow.#onSheet, read: VerdictWindow.#onRead, draft: VerdictWindow.#onDraft }
   };
 
   /** Opens the verdict of an item or of an actor's items (one window per document). */
@@ -104,7 +109,22 @@ export class VerdictWindow extends ApplicationV2 {
       ${unresolved ? `<ul class="dhb-reasons">${unresolved}</ul>` : ""}
       ${origins ? `<h4>${escape(loc("Verdict.Regles"))}</h4>${origins}` : ""}
       <h4>${escape(loc("Verdict.Donnees"))}</h4>
-      <p>${activities}${view.effects ? ` · ${escape(loc("Verdict.Effets", { count: view.effects }))}` : ""}</p>`;
+      <p>${activities}${view.effects ? ` · ${escape(loc("Verdict.Effets", { count: view.effects }))}` : ""}</p>
+      ${this.#readingView(item)}`;
+  }
+
+  /** Lot 4: what the item's text asks for, once the GM asked to read it; and the flag of a text changed since its draft. */
+  #readingView(item) {
+    if ( !readerSupported() ) return "";
+    const read = this.readings.get(item.uuid);
+    const creation = creationIdOf(item);
+    const changed = (creation && sourceTextChanged(creation, item)) ? `<p class="dhb-warn"><i class="fa-solid fa-file-pen"></i> ${escape(loc("Lecture.TexteChange"))}</p>` : "";
+    const buttons = `<div class="dhb-reading-buttons">
+        <button type="button" data-action="read"><i class="fa-solid fa-book-open-reader"></i> ${escape(loc(read ? "Lecture.Relire" : "Lecture.Lire"))}</button>
+        ${read ? `<button type="button" data-action="draft"><i class="fa-solid fa-flask"></i> ${escape(loc("Lecture.Brouillon"))}</button>` : ""}
+      </div>`;
+    return `<section class="dhb-reading-entry">${changed}${buttons}
+      ${read ? draftPanel(read.draft, { status: read.status, source: read.source }) : `<p class="dhb-hint">${escape(loc("Lecture.LireAide"))}</p>`}</section>`;
   }
 
   #actorView() {
@@ -130,6 +150,23 @@ export class VerdictWindow extends ApplicationV2 {
   static #onBack() {
     this.itemId = null;
     this.render();
+  }
+
+  static #onRead() {
+    const item = this.#item;
+    if ( !item ) return;
+    const read = draftOfItem(item);
+    if ( !read ) return ui.notifications.warn(loc("Lecture.MoteurAncien"));
+    this.readings.set(item.uuid, read);
+    this.render();
+  }
+
+  /** Opens the draft in the creator: the creation this item carries, or a new one with this item as its model. */
+  static #onDraft() {
+    const item = this.#item;
+    if ( !item ) return;
+    const creation = creationIdOf(item);
+    return creation ? Creator.open(creation, { read: true }) : Creator.openFromItem(item, { read: true });
   }
 
   static #onSheet() {

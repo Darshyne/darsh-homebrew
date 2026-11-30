@@ -1,0 +1,233 @@
+/**
+ * Creation from a pasted text (Homebrew ++ lot 4), GM only: paste the text of a spell, a feature or a magic item you own, check
+ * what was read on a review screen — the text marked on one side, the recognized fields on the other, warnings on top — then
+ * create the item and open its draft in the creator.
+ *
+ * The text stays in the GM's world: it becomes the description of an item of the world compendium, and nothing else keeps it.
+ * Nothing is sent anywhere: the reading is the engine's rule-based reader, in this browser.
+ * All the logic is in core/import.mjs, core/draft.mjs and runtime/reader.mjs; here, only the display and the clicks.
+ */
+import { MODULE_ID, loc, escape } from "../shared.mjs";
+import { suggestIdentifier } from "../core/creations.mjs";
+import { PASTE_NATURES, ACTIVITY_KINDS } from "../core/import.mjs";
+import { homebrewPack } from "../adapter/compendium.mjs";
+import { readerSupported } from "../adapter/engine.mjs";
+import { identityProblems } from "../runtime/workshop.mjs";
+import { readPasted, createFromText } from "../runtime/reader.mjs";
+import { draftPanel, readingFacts, readingWarnings } from "./reading-panel.mjs";
+import { Creator } from "./creator.mjs";
+
+const { ApplicationV2 } = foundry.applications.api;
+
+const option = (value, label, selected) => `<option value="${escape(value)}" ${selected ? "selected" : ""}>${escape(label)}</option>`;
+const labelOf = entry => game.i18n.localize((typeof entry === "string") ? entry : (entry?.label ?? entry?.name ?? ""));
+const configOptions = (table, current, { blank=false }={}) => `${blank ? option("", "—", !current) : ""}${Object.entries(table ?? {}).map(([k, v]) => option(k, labelOf(v) || k, k === current)).join("")}`;
+
+export class PasteWindow extends ApplicationV2 {
+  constructor(options={}) {
+    super(options);
+    this.state = { step: "paste", text: "", language: "auto", nature: "auto", result: null, fields: null, identifier: "", identifierTouched: false, override: false };
+  }
+
+  static DEFAULT_OPTIONS = {
+    id: `${MODULE_ID}-paste`,
+    classes: ["dhb-creator", "dhb-paste", "das-themed"],
+    window: { icon: "fa-solid fa-paste", resizable: true, title: "DHB.Coller.Titre" },
+    position: { width: 920, height: 720 },
+    actions: { read: PasteWindow.#onRead, back: PasteWindow.#onBack, create: PasteWindow.#onCreate }
+  };
+
+  /** Opens the window (one at a time). */
+  static open() {
+    if ( !game.user.isGM ) return ui.notifications.warn(loc("Refus.MJSeul"));
+    if ( !readerSupported() ) return ui.notifications.warn(loc("Lecture.MoteurAncien"));
+    const open = foundry.applications.instances.get(`${MODULE_ID}-paste`);
+    if ( open ) { open.bringToFront(); return open; }
+    return new PasteWindow().render({ force: true });
+  }
+
+  async _renderHTML() {
+    const root = document.createElement("div");
+    root.className = "dhb-body";
+    root.innerHTML = (this.state.step === "paste") ? this.#paste() : this.#review();
+    return root;
+  }
+
+  _replaceHTML(result, content) {
+    content.replaceChildren(result);
+  }
+
+  _onFirstRender() {
+    this.element.addEventListener("change", event => this.#onChange(event));
+  }
+
+  /* ------------------------------------------------------------------ */
+  /*  The two screens                                                    */
+  /* ------------------------------------------------------------------ */
+
+  #paste() {
+    const s = this.state;
+    return `<div class="dhb-step">
+        <h3>${escape(loc("Coller.Invite"))}</h3>
+        <p class="dhb-hint">${escape(loc("Coller.Aide"))}</p>
+        <textarea class="dhb-paste-text" data-state="text" rows="16" placeholder="${escape(loc("Coller.Exemple"))}">${escape(s.text)}</textarea>
+        <div class="dhb-paste-options">
+          <label>${escape(loc("Coller.Champ.nature"))} <select data-state="nature">${option("auto", loc("Coller.Auto"), s.nature === "auto")}
+            ${Object.keys(PASTE_NATURES).map(n => option(n, loc(`Coller.Nature.${n}`), s.nature === n)).join("")}</select></label>
+          <label>${escape(loc("Coller.Langue"))} <select data-state="language">${option("auto", loc("Coller.Auto"), s.language === "auto")}
+            ${["en", "fr"].map(l => option(l, loc(`Lecture.Langue.${l}`), s.language === l)).join("")}</select></label>
+        </div>
+        <p class="dhb-hint"><i class="fa-solid fa-lock"></i> ${escape(loc("Coller.Prive"))}</p>
+      </div>
+      <footer class="dhb-footer"><button type="button" data-action="read"><i class="fa-solid fa-book-open-reader"></i> ${escape(loc("Coller.Lire"))}</button></footer>`;
+  }
+
+  /** A field of the review screen: its label, its mark (read, guessed, default) and its control. */
+  #field(key, control, { mark=null }={}) {
+    const m = mark ?? this.state.result.marks[key] ?? "default";
+    return `<div class="dhb-field dhb-review-field"><span class="dhb-label">${escape(loc(`Coller.Champ.${key}`))}
+        <span class="dhb-mark dhb-mark-${m}">${escape(loc(`Coller.Marque.${m}`))}</span></span>${control}</div>`;
+  }
+
+  #review() {
+    const s = this.state;
+    const { reading, notes, pieces, draft } = s.result;
+    const f = s.fields;
+    const text = pieces.map(p => p.mark ? `<mark class="dhb-mark-${p.mark}">${escape(p.text)}</mark>` : escape(p.text)).join("").replaceAll("\n", "<br>");
+    const input = (path, value, type="text", extra="") => `<input type="${type}" data-field="${path}" value="${escape(value ?? "")}" ${extra}>`;
+    const check = (path, value) => `<input type="checkbox" data-field="${path}" ${value ? "checked" : ""}>`;
+    const select = (path, options) => `<select data-field="${path}">${options}</select>`;
+
+    const rows = [];
+    rows.push(this.#field("nature", select("nature", Object.keys(PASTE_NATURES).map(n => option(n, loc(`Coller.Nature.${n}`), f.nature === n)).join(""))));
+    rows.push(this.#field("name", input("name", f.name)));
+    rows.push(this.#field("identifier", input("identifier", s.identifier), { mark: "default" }));
+    if ( f.nature === "spell" ) {
+      rows.push(this.#field("level", input("level", f.level, "number", "min=\"0\" max=\"9\" step=\"1\"")));
+      rows.push(this.#field("school", select("school", configOptions(CONFIG.DND5E.spellSchools, f.school, { blank: true }))));
+      rows.push(this.#field("activation", `${select("activation.type", ["action", "bonus", "reaction", "minute", "hour"].map(t => option(t, labelOf(CONFIG.DND5E.activityActivationTypes?.[t]) || t, f.activation.type === t)).join(""))}
+        ${f.activation.condition ? `<p class="dhb-hint">${escape(f.activation.condition)}</p>` : ""}`));
+      rows.push(this.#field("range", `${select("range.units", ["self", "touch", "ft", "mi", "spec", "any"].map(u => option(u, loc(`Coller.Portee.${u}`), f.range.units === u)).join(""))}
+        ${["ft", "mi"].includes(f.range.units) ? input("range.value", f.range.value, "number", "min=\"0\"") : ""}`));
+      rows.push(this.#field("components", `<label>${check("components.vocal", f.components.vocal)} V</label> <label>${check("components.somatic", f.components.somatic)} S</label>
+        <label>${check("components.material", f.components.material)} M</label> ${f.components.material ? input("components.materials", f.components.materials) : ""}`));
+      rows.push(this.#field("duration", `${select("duration.units", ["inst", "round", "minute", "hour", "day", "year", "perm", "disp", "spec"].map(u => option(u, loc(`Coller.Duree.${u}`), f.duration.units === u)).join(""))}
+        ${["round", "minute", "hour", "day", "year"].includes(f.duration.units) ? input("duration.value", f.duration.value, "number", "min=\"0\"") : ""}`));
+      rows.push(this.#field("concentration", check("concentration", f.concentration)));
+      rows.push(this.#field("ritual", check("ritual", f.ritual)));
+    }
+    if ( ["equipment", "weapon", "consumable"].includes(f.nature) ) {
+      rows.push(this.#field("rarity", select("rarity", configOptions(CONFIG.DND5E.itemRarity, f.rarity, { blank: true }))));
+      rows.push(this.#field("attunement", check("attunement", f.attunement)));
+      rows.push(this.#field("charges", `${input("charges", f.charges, "number", "min=\"0\"")}
+        ${f.recharge ? `<span class="dhb-hint">${escape(loc("Coller.Recharge", { formula: f.recharge.formula || loc("Coller.Toutes"), period: loc(`Coller.Periode.${f.recharge.period === "dusk" ? "dusk" : "dawn"}`) }))}</span>` : ""}`));
+    }
+    const a = f.activity;
+    rows.push(this.#field("activity", select("activity.kind", ACTIVITY_KINDS.map(k => option(k, loc(`Coller.Activite.${k}`), a.kind === k)).join(""))));
+    if ( a.kind === "save" ) {
+      rows.push(this.#field("ability", select("activity.ability", configOptions(CONFIG.DND5E.abilities, a.ability, { blank: true })), { mark: s.result.marks.activity }));
+      rows.push(this.#field("onSave", select("activity.onSave", ["half", "none"].map(v => option(v, loc(`Coller.Reussite.${v}`), a.onSave === v)).join("")), { mark: s.result.marks.activity }));
+    }
+    if ( a.kind === "attack" ) rows.push(this.#field("attack", select("activity.range", ["melee", "ranged"].map(v => option(v, loc(`Coller.Attaque.${v}`), a.range === v)).join("")), { mark: s.result.marks.activity }));
+    if ( a.kind === "heal" ) rows.push(this.#field("healing", input("activity.healing", a.healing), { mark: s.result.marks.activity }));
+    if ( ["save", "attack"].includes(a.kind) ) {
+      const parts = (a.damage ?? []).map((d, i) => `<div class="dhb-damage-row">${input(`activity.damage.${i}.formula`, d.formula)}
+        ${select(`activity.damage.${i}.type`, configOptions(CONFIG.DND5E.damageTypes, d.type, { blank: true }))}</div>`).join("");
+      rows.push(this.#field("damage", parts || `<span class="dhb-hint">${escape(loc("Coller.Aucun"))}</span>`));
+    }
+    rows.push(this.#field("area", `${select("area.shape", `${option("", loc("Coller.Aucun"), !f.area)}${["sphere", "radius", "cone", "cube", "cylinder", "line"].map(k => option(k, labelOf(CONFIG.DND5E.areaTargetTypes?.[k]) || k, f.area?.shape === k)).join("")}`)}
+      ${f.area ? `${input("area.size", f.area.size, "number", "min=\"0\"")} <span class="dhb-hint">ft</span>` : ""}`));
+    if ( f.scaling.mode !== "none" ) rows.push(this.#field("scaling", `<label>${check("scalingKept", true)} ${escape(loc(`Coller.Montee.${f.scaling.mode}`, { formula: f.scaling.formula, above: f.scaling.above ?? "" }))}</label>`));
+    if ( f.status ) rows.push(this.#field("status", `<label>${check("status.apply", f.status.apply)} ${escape(loc("Coller.Etat", { status: labelOf(CONFIG.DND5E.conditionTypes?.[f.status.status]) || f.status.status }))}</label>`));
+
+    const problems = identityProblems({ name: f.name, identifier: s.identifier, override: s.override }).map(([key, data]) => loc(key, data));
+    const blocked = problems.length || !homebrewPack() || (reading.nature === "creature");
+    return `<div class="dhb-step dhb-review">
+        <div class="dhb-review-top">
+          ${readingFacts(draft)}
+          ${readingWarnings(draft)}
+          ${notes.map(code => `<p class="${["natureUnsure", "creature"].includes(code) ? "dhb-warn" : "dhb-hint"}"><i class="fa-solid fa-circle-info"></i> ${escape(loc(`Coller.Note.${code}`))}</p>`).join("")}
+        </div>
+        <div class="dhb-review-columns">
+          <section class="dhb-review-text">
+            <h4>${escape(loc("Coller.Texte"))}</h4>
+            <p class="dhb-hint"><mark class="dhb-mark-read">${escape(loc("Coller.Marque.read"))}</mark> <mark class="dhb-mark-guess">${escape(loc("Coller.Marque.guess"))}</mark>
+              ${escape(loc("Coller.Legende"))}</p>
+            <div class="dhb-pasted">${text}</div>
+          </section>
+          <section class="dhb-review-fields">
+            <h4>${escape(loc("Coller.Champs"))}</h4>
+            ${rows.join("")}
+            ${problems.map(p => `<p class="dhb-error">${escape(p)}</p>`).join("")}
+            ${homebrewPack() ? "" : `<p class="dhb-warn">${escape(loc("Pack.Absent"))}</p>`}
+          </section>
+        </div>
+        <details class="dhb-review-draft"><summary>${escape(loc("Coller.Brouillon"))}</summary>${draftPanel(draft)}</details>
+      </div>
+      <footer class="dhb-footer">
+        <button type="button" data-action="back"><i class="fa-solid fa-arrow-left"></i> ${escape(loc("Bouton.Precedent"))}</button>
+        <button type="button" data-action="create" ${blocked ? "disabled" : ""}><i class="fa-solid fa-wand-magic-sparkles"></i> ${escape(loc("Coller.Creer"))}</button>
+      </footer>`;
+  }
+
+  /* ------------------------------------------------------------------ */
+  /*  Input                                                              */
+  /* ------------------------------------------------------------------ */
+
+  #onChange(event) {
+    const el = event.target;
+    const s = this.state;
+    if ( el.dataset.state ) { s[el.dataset.state] = el.value; return; }
+    const path = el.dataset.field;
+    if ( !path || !s.fields ) return;
+    const value = (el.type === "checkbox") ? el.checked : ((el.type === "number") ? ((el.value === "") ? null : Number(el.value)) : el.value);
+    if ( path === "nature" ) return this.#reread({ nature: value });
+    if ( path === "identifier" ) { s.identifier = String(value).trim(); s.identifierTouched = true; s.override = false; }
+    else if ( path === "scalingKept" ) { if ( !value ) s.fields.scaling = { mode: "none" }; }
+    else if ( path === "area.shape" ) s.fields.area = value ? { shape: value, size: s.fields.area?.size ?? 5, width: s.fields.area?.width ?? null, height: s.fields.area?.height ?? null } : null;
+    else if ( path === "activity.kind" ) s.fields.activity = { kind: value, ...((value === "save") ? { ability: "", onSave: "half", damage: s.fields.activity.damage ?? [] } : {}),
+      ...((value === "attack") ? { range: "ranged", spell: s.fields.nature === "spell", damage: s.fields.activity.damage ?? [] } : {}), ...((value === "heal") ? { healing: "", modifier: false } : {}) };
+    else foundry.utils.setProperty(s.fields, path, value);
+    if ( (path === "name") && !s.identifierTouched ) s.identifier = suggestIdentifier(String(value));
+    this.render();
+  }
+
+  /** Reads the text (again): the fields are the reader's, the GM's corrections of a previous reading are dropped. */
+  #reread({ nature=null }={}) {
+    const s = this.state;
+    const chosen = nature ?? ((s.nature === "auto") ? null : s.nature);
+    const result = readPasted(s.text, { language: (s.language === "auto") ? null : s.language, nature: chosen });
+    if ( !result ) return ui.notifications.warn(loc("Lecture.MoteurAncien"));
+    Object.assign(s, { result, fields: result.fields, step: "review", override: false });
+    if ( !s.identifierTouched ) s.identifier = suggestIdentifier(result.fields.name);
+    this.render();
+  }
+
+  static #onRead() {
+    const area = this.element.querySelector(".dhb-paste-text");
+    if ( area ) this.state.text = area.value;
+    if ( !this.state.text.trim() ) return ui.notifications.warn(loc("Coller.Vide"));
+    this.#reread();
+  }
+
+  static #onBack() {
+    this.state.step = "paste";
+    this.render();
+  }
+
+  /** Creates the item in the workshop's compendium, then opens its draft in the creator. */
+  static async #onCreate(event, target) {
+    const s = this.state;
+    target.disabled = true;
+    let item;
+    try {
+      item = await createFromText({ reading: s.result.reading, fields: s.fields, identifier: s.identifier, override: s.override });
+    } catch(err) {
+      target.disabled = false;
+      return ui.notifications.error(err.message);
+    }
+    ui.notifications.info(loc("Coller.Cree", { name: item.name }));
+    await this.close();
+    return Creator.open(s.identifier, { read: true });
+  }
+}

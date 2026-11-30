@@ -1,0 +1,272 @@
+/**
+ * From a pasted text to a dnd5e item: the fields the engine's reader recognized (`api.content.readText`), laid flat so the GM
+ * can correct them on the review screen, then the item data built from those fields.
+ *
+ * Only what converts safely is converted: name, level, school, casting time, range, components, duration and concentration,
+ * ritual, one save or attack (or healing) activity with its ability, area and damage, the simple form of scaling; rarity,
+ * attunement and charges for a magic item. Everything else stays in the description, which always holds the whole text.
+ *
+ * dnd5e 6 data paths, checked in the system's source (dnd5e 6.0.3, `module/data/`):
+ *  - spell: `system.level`, `school`, `properties` (vocal, somatic, material, concentration, ritual), `materials.value`,
+ *    `activation`, `range`, `duration`, `target` — item/spell.mjs:42-60;
+ *  - `activation { type, value, condition }` — shared/activation-field.mjs:16-18; `duration { value, units }` —
+ *    shared/duration-field.mjs:17-20; `range { value, units, special }` — shared/range-field.mjs:17-19;
+ *    `target.template { type, size, width, height, units }`, `target.affects { type }` — shared/target-field.mjs:17-31;
+ *  - activity: `_id` (16 characters), `type`, `effects [{ _id }]` — activity/base-activity.mjs:52-79;
+ *    save: `save.ability` (a set), `save.dc { calculation, formula }`, `damage { onSave, parts }` — activity/save-data.mjs:23-38;
+ *    attack: `attack.type { value, classification }`, `damage.parts` — activity/attack-data.mjs:24-42;
+ *    heal: `healing` (one damage part) — activity/heal-data.mjs:19;
+ *    damage part `{ number, denomination, bonus, types, scaling { mode, number, formula } }` — shared/damage-field.mjs:33-45,
+ *    scaled by `scaledFormula` (:109-135): "whole" adds `scaling.number` dice per step, `scaling.formula` when the die differs;
+ *  - magic item: `system.rarities` (a set; `rarity` is migrated to it) — item/templates/physical-item.mjs:42, 208-220;
+ *    `attunement` ("required") — item/templates/equippable-item.mjs:19; `uses { max, recovery [{ period, type, formula }] }` —
+ *    shared/uses-field.mjs:20-27; `properties` holds "mgc".
+ *
+ * Pure: no Foundry. Ids come from the `randomId` handed in.
+ */
+
+/** The natures a pasted text can become, and the dnd5e item behind each. */
+export const PASTE_NATURES = Object.freeze({
+  spell: { type: "spell" },
+  feat: { type: "feat", subtype: "feat" },
+  classFeature: { type: "feat", subtype: "class" },
+  monsterFeature: { type: "feat", subtype: "monster" },
+  equipment: { type: "equipment" },
+  weapon: { type: "weapon" },
+  consumable: { type: "consumable" }
+});
+
+export const PASTE_NATURE_KEYS = Object.freeze(Object.keys(PASTE_NATURES));
+
+/** The notes `fieldsFrom` can give the review screen. */
+export const NOTE_CODES = Object.freeze(["natureUnsure", "metres", "upcastKept", "statusGuessed", "creature"]);
+
+/** What kind of activity a text gives. */
+export const ACTIVITY_KINDS = Object.freeze(["none", "save", "attack", "heal"]);
+
+/** How a field got its value: read word for word, guessed, or left at its default. */
+export const MARKS = Object.freeze(["read", "guess", "default"]);
+
+const DURATION_UNITS = { inst: "inst", round: "round", minute: "minute", hour: "hour", day: "day", year: "year", perm: "perm", spec: "spec", disp: "disp" };
+const ITEM_CATEGORY = { wondrous: ["equipment", "wondrous"], ring: ["equipment", "ring"], rod: ["equipment", "rod"], wand: ["equipment", "wand"],
+  staff: ["equipment", "wondrous"], armor: ["equipment", ""], weapon: ["weapon", ""], potion: ["consumable", "potion"], scroll: ["consumable", "scroll"] };
+
+/** "2d8 + 3" → `{ number: 2, denomination: 8, bonus: "3" }`; a flat "5" → `{ bonus: "5" }`. */
+export function parseDice(formula) {
+  const m = /^\s*(\d+)d(\d+)\s*(?:([+-])\s*(\d+))?\s*$/.exec(String(formula ?? ""));
+  if ( m ) return { number: Number(m[1]), denomination: Number(m[2]), bonus: m[4] ? `${m[3] === "-" ? "-" : ""}${m[4]}` : "" };
+  return { number: null, denomination: null, bonus: String(formula ?? "").trim() };
+}
+
+/**
+ * The editable fields of a reading, and how each was obtained.
+ * @param {object} reading          what `api.content.readText({ text })` returned
+ * @param {{nature?: string|null}} [options]   the nature the GM chose, when the text does not say
+ * @returns {{fields: object, marks: Record<string, string>, notes: string[]}}
+ *   `notes`: codes for the review screen — `natureUnsure`, `metres` (distances converted to feet), `upcastKept` (a scaling
+ *   sentence that is not the simple form, kept as text), `statusGuessed`, `creature`.
+ */
+export function fieldsFrom(reading, { nature=null }={}) {
+  const header = reading?.header ?? {};
+  const statements = reading?.statements ?? {};
+  const marks = {};
+  const notes = [];
+  const mark = (key, field) => { marks[key] = (field?.confidence === "exact") ? "read" : "guess"; };
+
+  let chosen = nature;
+  if ( !chosen ) {
+    if ( reading?.nature === "spell" ) chosen = "spell";
+    else if ( reading?.nature === "equipment" ) chosen = ITEM_CATEGORY[header.category?.value]?.[0] ?? "equipment";
+    else chosen = "feat";
+    if ( !reading?.natureSure ) notes.push("natureUnsure");
+  }
+  if ( reading?.nature === "creature" ) notes.push("creature");
+  marks.nature = (nature || reading?.natureSure) ? "read" : "guess";
+
+  const fields = { nature: chosen, name: reading?.name?.value ?? "" };
+  marks.name = reading?.name ? ((reading.name.confidence === "exact") ? "read" : "guess") : "default";
+
+  if ( chosen === "spell" ) {
+    fields.level = header.level?.value ?? 1;
+    fields.school = header.school?.value ?? "";
+    fields.ritual = !!header.ritual?.value;
+    fields.concentration = !!header.concentration?.value;
+    fields.activation = { type: header.activation?.type ?? "action", value: header.activation?.value ?? null, condition: header.activation?.condition ?? "" };
+    fields.range = { units: header.range?.units ?? "self", value: header.range?.value ?? null };
+    fields.components = { vocal: !!header.components?.vocal, somatic: !!header.components?.somatic, material: !!header.components?.material,
+      materials: header.components?.materials ?? "" };
+    fields.duration = { units: DURATION_UNITS[header.duration?.units] ?? "inst", value: header.duration?.value ?? null };
+    for ( const key of ["level", "school", "activation", "range", "components", "duration"] ) marks[key] = header[key] ? ((header[key].confidence === "exact") ? "read" : "guess") : "default";
+    marks.ritual = header.ritual ? "read" : "default";
+    marks.concentration = header.concentration ? "read" : "default";
+    if ( header.range?.converted ) notes.push("metres");
+  }
+  if ( ["equipment", "weapon", "consumable"].includes(chosen) ) {
+    fields.category = header.category?.value ?? "wondrous";
+    fields.rarity = header.rarity?.value ?? "";
+    fields.attunement = !!header.attunement?.value;
+    fields.charges = header.charges?.value ?? null;
+    fields.recharge = header.recharge ? { formula: header.recharge.formula ?? "", period: header.recharge.period } : null;
+    for ( const key of ["category", "rarity", "attunement", "charges", "recharge"] ) if ( header[key] ) mark(key, header[key]); else marks[key] = "default";
+  }
+
+  // One activity: a save, an attack or healing — whichever the text states first; the damage that goes with it.
+  const save = statements.saves?.[0] ?? null;
+  const attack = statements.attacks?.[0] ?? null;
+  const healing = statements.healing ?? null;
+  const first = [save && ["save", save.start], attack && ["attack", attack.start], healing && ["heal", healing.start]].filter(Boolean).sort((a, b) => a[1] - b[1])[0];
+  const kind = first?.[0] ?? "none";
+  fields.activity = { kind };
+  marks.activity = first ? "read" : "default";
+  if ( kind === "save" ) Object.assign(fields.activity, { ability: save.ability, dc: save.dc ?? null, onSave: statements.half ? "half" : "none" });
+  if ( kind === "attack" ) Object.assign(fields.activity, { range: attack.range, spell: !!attack.spell || (chosen === "spell") });
+  if ( kind === "heal" ) Object.assign(fields.activity, { healing: healing.formula, modifier: !!healing.modifier });
+  if ( ["save", "attack"].includes(kind) ) {
+    fields.activity.damage = (statements.damage ?? []).slice(0, 3).map(d => ({ formula: d.formula, type: d.type }));
+    if ( fields.activity.damage.length ) marks.damage = "read";
+  }
+  const area = statements.areas?.[0] ?? null;
+  fields.area = area ? { shape: area.shape, size: area.size, width: area.width ?? null, height: area.height ?? null } : null;
+  marks.area = area ? "read" : "default";
+  if ( area?.converted && !notes.includes("metres") ) notes.push("metres");
+
+  // Scaling, in its simple form only.
+  const upcast = statements.upcast ?? null;
+  if ( statements.cantripScaling ) { fields.scaling = { mode: "cantrip", formula: statements.cantripScaling.formula }; marks.scaling = "read"; }
+  else if ( upcast && (upcast.what !== "other") ) { fields.scaling = { mode: "slot", what: upcast.what, formula: upcast.formula, above: upcast.above }; marks.scaling = "read"; }
+  else {
+    fields.scaling = { mode: "none" };
+    marks.scaling = "default";
+    if ( upcast ) notes.push("upcastKept");
+  }
+
+  // A condition on a failed save or on a hit: proposed as a native effect, unticked — the GM confirms.
+  const status = (reading?.mechanics ?? []).find(m => (m.kind === "outcomeStatus") && (m.values?.on === ((kind === "attack") ? "hit" : "failedSave")));
+  fields.status = (status && ["save", "attack"].includes(kind)) ? { status: status.values.status, apply: false } : null;
+  if ( fields.status ) { marks.status = "guess"; notes.push("statusGuessed"); }
+  return { fields, marks, notes };
+}
+
+/** The description of the created item: the pasted body, one paragraph per line of the cleaned text, escaped. */
+export function descriptionOf(text) {
+  const esc = s => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+  return String(text ?? "").split("\n").map(p => p.trim()).filter(Boolean).map(p => `<p>${esc(p)}</p>`).join("");
+}
+
+function damagePart({ formula, type }, scaling=null) {
+  const dice = parseDice(formula);
+  const part = { number: dice.number, denomination: dice.denomination, bonus: dice.bonus, types: type ? [type] : [],
+    custom: { enabled: false, formula: "" }, scaling: { mode: "", number: null, formula: "" } };
+  if ( scaling ) {
+    const step = parseDice(scaling.formula);
+    // Same die: more dice per step. Another die (or a flat amount): a formula added per step.
+    if ( step.number && (step.denomination === dice.denomination) && !step.bonus ) part.scaling = { mode: "whole", number: step.number, formula: "" };
+    else part.scaling = { mode: "whole", number: null, formula: String(scaling.formula) };
+  }
+  return part;
+}
+
+/**
+ * The dnd5e item data of a pasted text.
+ * @param {object} fields                  the (corrected) fields of `fieldsFrom`
+ * @param {object} context
+ * @param {string} context.description     the item's description, as HTML (`descriptionOf`)
+ * @param {() => string} context.randomId  gives a 16-character document id
+ * @param {(status: string) => string} [context.statusName]   the name of a condition, for its effect
+ * @returns {{type: string, name: string, system: object, effects: object[]}}  without identifier or flags: the workshop adds them
+ */
+export function itemDataFrom(fields, { description="", randomId, statusName=s => s }) {
+  const nature = PASTE_NATURES[fields.nature] ?? PASTE_NATURES.feat;
+  const isSpell = nature.type === "spell";
+  const system = { description: { value: description } };
+  const effects = [];
+  let type = nature.type;
+  if ( nature.subtype ) system.type = { value: nature.subtype };
+
+  if ( isSpell ) {
+    system.level = Math.min(9, Math.max(0, Number(fields.level) || 0));
+    system.school = fields.school ?? "";
+    const c = fields.components ?? {};
+    system.properties = [c.vocal && "vocal", c.somatic && "somatic", c.material && "material", fields.concentration && "concentration", fields.ritual && "ritual"].filter(Boolean);
+    system.materials = { value: c.material ? (c.materials ?? "") : "", consumed: false, cost: 0, supply: 0 };
+    system.activation = { type: fields.activation?.type ?? "action", value: fields.activation?.value ?? null, condition: fields.activation?.condition ?? "" };
+    const range = fields.range ?? {};
+    system.range = { value: ["ft", "mi"].includes(range.units) ? String(range.value ?? "") : "", units: range.units ?? "self", special: "" };
+    const duration = fields.duration ?? {};
+    system.duration = { value: (duration.value === null || duration.value === undefined) ? "" : String(duration.value), units: duration.units ?? "inst" };
+  }
+  else if ( ["equipment", "weapon", "consumable"].includes(nature.type) ) {
+    const [itemType, subtype] = ITEM_CATEGORY[fields.category] ?? [nature.type, ""];
+    type = (fields.nature === "equipment") ? itemType : nature.type;
+    if ( subtype && (type === itemType) ) system.type = { value: subtype };
+    system.properties = ["mgc"];
+    if ( fields.rarity ) system.rarities = [fields.rarity];
+    system.attunement = fields.attunement ? "required" : "";
+    if ( Number(fields.charges) > 0 ) {
+      const recovery = fields.recharge ? [{ period: fields.recharge.period ?? "dawn", ...(fields.recharge.formula ? { type: "formula", formula: fields.recharge.formula } : { type: "recoverAll" }) }] : [];
+      system.uses = { max: String(fields.charges), spent: 0, recovery };
+    }
+  }
+
+  // The area is the spell's own target (an activity inherits it); a feature or an item has none, so its activity carries it.
+  const area = fields.area;
+  const template = area ? { type: area.shape, size: String(area.size ?? ""), width: area.width ? String(area.width) : "", height: area.height ? String(area.height) : "",
+    units: "ft", count: "", contiguous: false } : null;
+  if ( isSpell ) system.target = { template: template ?? { type: "", units: "", count: "", contiguous: false }, affects: { type: "creature", count: template ? "" : "1", choice: false, special: "" } };
+
+  const a = fields.activity ?? { kind: "none" };
+  if ( a.kind !== "none" ) {
+    const id = randomId();
+    const scaling = (["slot", "cantrip"].includes(fields.scaling?.mode) && (fields.scaling.what !== "healing")) ? fields.scaling : null;
+    const parts = (a.damage ?? []).map((d, i) => damagePart(d, (i === 0) ? scaling : null));
+    const activity = { _id: id, type: a.kind, sort: 0, activation: { type: isSpell ? system.activation.type : "action", value: null, override: false } };
+    if ( !isSpell && template ) activity.target = { template, affects: { type: "creature", count: "", choice: false, special: "" }, override: false, prompt: true };
+    if ( a.kind === "save" ) {
+      activity.save = { ability: a.ability ? [a.ability] : [], dc: (!isSpell && a.dc) ? { calculation: "", formula: String(a.dc) } : { calculation: isSpell ? "spellcasting" : "", formula: "" } };
+      activity.damage = { onSave: parts.length ? (a.onSave ?? "half") : "none", parts };
+    }
+    if ( a.kind === "attack" ) {
+      activity.attack = { ability: "", bonus: "", flat: false, critical: { threshold: null }, type: { value: a.range ?? "ranged", classification: a.spell ? "spell" : "weapon" } };
+      activity.damage = { critical: { bonus: "" }, includeBase: false, parts };
+    }
+    if ( a.kind === "heal" ) {
+      const healScaling = ((fields.scaling?.mode === "slot") && (fields.scaling.what === "healing")) ? fields.scaling : null;
+      activity.healing = { ...damagePart({ formula: a.healing, type: "healing" }, healScaling) };
+      if ( a.modifier ) activity.healing.bonus = activity.healing.bonus ? `${activity.healing.bonus} + @mod` : "@mod";
+    }
+    // A condition the GM confirmed: a native effect the activity applies (on a failed save, or on a hit).
+    if ( fields.status?.apply && fields.status.status && ["save", "attack"].includes(a.kind) ) {
+      const effectId = randomId();
+      effects.push({ _id: effectId, name: statusName(fields.status.status), statuses: [fields.status.status], transfer: false, disabled: false });
+      activity.effects = [{ _id: effectId, ...((a.kind === "save") ? { onSave: false } : {}) }];
+    }
+    system.activities = { [id]: activity };
+  }
+  return { type, name: String(fields.name ?? "").trim(), system, effects };
+}
+
+/**
+ * The pasted text, cut into pieces for the review screen: what was read (`read`), what was guessed (`guess`), the rest (kept
+ * as description only).
+ * @param {object} reading
+ * @returns {Array<{text: string, mark: "read"|"guess"|null}>}
+ */
+export function markedText(reading) {
+  const text = String(reading?.text ?? "");
+  const spans = [];
+  const add = (x, mark) => { if ( Number.isInteger(x?.start) && Number.isInteger(x?.end) && (x.end > x.start) ) spans.push({ start: x.start, end: x.end, mark }); };
+  if ( reading?.name ) add(reading.name, (reading.name.confidence === "exact") ? "read" : "guess");
+  for ( const f of Object.values(reading?.header ?? {}) ) add(f, (f.confidence === "exact") ? "read" : "guess");
+  for ( const m of reading?.mechanics ?? [] ) add(m, ((m.confidence === "exact") && (m.support !== "none")) ? "read" : "guess");
+  // Where two readings overlap, a guess wins over a sure reading: the GM looks twice.
+  const marks = new Array(text.length).fill(null);
+  for ( const s of spans.filter(s => s.mark === "read") ) marks.fill("read", s.start, Math.min(s.end, text.length));
+  for ( const s of spans.filter(s => s.mark === "guess") ) marks.fill("guess", s.start, Math.min(s.end, text.length));
+  const out = [];
+  for ( let i = 0; i < text.length; i++ ) {
+    const last = out.at(-1);
+    if ( last && (last.mark === marks[i]) ) last.text += text[i];
+    else out.push({ text: text[i], mark: marks[i] });
+  }
+  return out;
+}
