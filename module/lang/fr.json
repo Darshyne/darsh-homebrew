@@ -227,6 +227,7 @@
   "DHB.Demande.AucuneExistante": "Aucune demande ouverte pour cet identifiant pour l'instant.",
   "DHB.Demande.RechercheEchec": "La recherche sur GitHub a échoué (hors ligne, ou trop de recherches en une minute). Vérifiez dans le suivi qu'aucune demande n'existe pour cet identifiant avant d'en ouvrir une.",
   "DHB.Demande.Ouvrir": "Ouvrir la demande préremplie sur GitHub",
+  "DHB.Demande.Compte": "Il faut un compte GitHub : sans connexion, GitHub la demande d'abord, puis affiche la demande toujours remplie.",
   "DHB.Demande.Annuler": "Annuler",
   "DHB.Demande.Tronque": "Le texte a été raccourci pour tenir dans un lien : les listes sont coupées, l'identifiant est gardé.",
   "DHB.Verdict.Titre": "Verdict DAS",

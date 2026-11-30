@@ -227,6 +227,7 @@
   "DHB.Demande.AucuneExistante": "No open request about this identifier yet.",
   "DHB.Demande.RechercheEchec": "GitHub could not be searched (offline, or too many searches in a minute). Check the tracker for a request about this identifier before opening a new one.",
   "DHB.Demande.Ouvrir": "Open the prefilled request on GitHub",
+  "DHB.Demande.Compte": "Opening it needs a GitHub account: if you are not signed in, GitHub asks first and then shows the request, still filled in.",
   "DHB.Demande.Annuler": "Cancel",
   "DHB.Demande.Tronque": "The text was shortened to fit in a link: lists are cut, the identifier is kept.",
   "DHB.Verdict.Titre": "DAS verdict",

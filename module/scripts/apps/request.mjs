@@ -58,6 +58,7 @@ export function requestBlock(app, item) {
       <pre class="dhb-request-text">${escape(`${request.title}\n\n${request.body}`)}</pre>
       ${request.truncated ? `<p class="dhb-hint">${escape(loc("Demande.Tronque"))}</p>` : ""}
       ${found}
+      <p class="dhb-hint">${escape(loc("Demande.Compte"))}</p>
       <div class="dhb-request-actions">${primary}
         <a class="dhb-request-small" data-action="requestCancel">${escape(loc("Demande.Annuler"))}</a> ${discord}</div>
     </div>`;
