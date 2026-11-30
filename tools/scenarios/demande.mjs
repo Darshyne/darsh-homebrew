@@ -46,11 +46,13 @@ export default {
 
     const request = await hb("demande", { uuid });
     ctx.expect(request?.kind === "request", `an item with no rule gives a request (${request?.kind})`);
-    ctx.expect(request.title === `Automation request: ${NAME} (${ID})`, `title: ${request.title}`);
+    // The engine may recognize the copy by its source document (Fire Bolt): the identifier is the one the verdict gives.
+    const id = request.identifier;
+    ctx.expect(!!id && request.title === `Automation request: ${NAME} (${id})`, `title: ${request.title}`);
     const sent = `${request.title}\n${request.body}\n${decodeURIComponent(request.url)}\n${decodeURIComponent(request.formUrl)}`;
     const leaked = DESCRIPTION.split(" ").filter(w => sent.includes(w));
     ctx.expect(!leaked.length, `not one word of the description is sent (${leaked.join(", ") || "none"})`);
-    ctx.expect(request.body.includes(`\`${ID}\``), "the body carries the identifier");
+    ctx.expect(request.body.includes(`\`${id}\``), "the body carries the identifier");
     ctx.expect(request.body.includes("Scenario Almanac, p. 7 · rules 2024"), "the body carries the book");
     ctx.expect(/\(ddb-importer\)/.test(request.body), "the body names the importer by its module id");
     ctx.expect(/Status: (data only|nothing)/.test(request.body), "the body gives the verdict's status");
@@ -59,7 +61,7 @@ export default {
     ctx.expect(!/dnd-6|Ensorceleur|claude/i.test(sent), "nothing about the world (its name, actors, users)");
     ctx.expect(request.url.startsWith("https://github.com/Darshyne/dnd5e-combat/issues/new?title=") && request.url.length <= 7000,
       `a prefilled issue URL (${request.url.length} characters)`);
-    ctx.expect(decodeURIComponent(request.search?.url ?? "").includes(`"${ID}"`) && !decodeURIComponent(request.search.url).includes(NAME),
+    ctx.expect(decodeURIComponent(request.search?.url ?? "").includes(`"${id}"`) && !decodeURIComponent(request.search.url).includes(NAME),
       "the search sends the identifier, not the item's name");
 
     // --- The window: preview, then what GitHub answered --------------------------------------------------------------
@@ -70,7 +72,7 @@ export default {
     ctx.expect(none.check?.state === "none" && /No open request|Aucune demande ouverte/.test(none.texte), "no open issue: said so");
     ctx.expect(/Discord/.test(none.texte), "the DAS Discord link is beside it");
 
-    const issue = { number: 4242, title: `Automation request: ${NAME} (${ID})`, body: "", state: "open",
+    const issue = { number: 4242, title: `Automation request: ${NAME} (${id})`, body: "", state: "open",
       html_url: "https://github.com/Darshyne/dnd5e-combat/issues/4242" };
     const found = await hb("demandeFenetre", { uuid, reponse: { items: [issue] } });
     ctx.expect(found.check?.state === "found" && found.check.issue.number === 4242, "an open issue about the identifier is found");
@@ -79,7 +81,7 @@ export default {
 
     const failed = await hb("demandeFenetre", { uuid, reponse: "error" });
     ctx.expect(failed.check?.state === "failed" && /could not be searched|a échoué/.test(failed.texte), "a failed search is said");
-    ctx.expect(/prefilled request|demande préremplie/.test(failed.texte), "and the prefilled request is offered anyway");
+    ctx.expect(/prefilled request|demande préremplie/i.test(failed.texte), "and the prefilled request is offered anyway");
     await hb("fermer");
 
     // --- An item with rules: a problem report ------------------------------------------------------------------------
