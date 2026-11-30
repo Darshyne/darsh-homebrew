@@ -11,6 +11,9 @@ import { registerRegistry, refresh, currentTable, packProblems } from "./runtime
 import { Creator } from "./apps/creator.mjs";
 import { PacksManager, warnPackProblems } from "./apps/packs.mjs";
 import { VerdictWindow } from "./apps/verdict.mjs";
+import { REQUEST_ACTIONS } from "./apps/request.mjs";
+import { requestFor } from "./runtime/request.mjs";
+import { setSearch } from "./adapter/github.mjs";
 import { PasteWindow } from "./apps/paste.mjs";
 import * as reader from "./runtime/reader.mjs";
 import * as packs from "./runtime/packs.mjs";
@@ -157,6 +160,37 @@ Hooks.once("ready", () => {
         const app = await Creator.open(identifier, { read: true });
         await new Promise(resolve => setTimeout(resolve, 300));
         return { id: app?.id ?? null, texte: app?.element?.innerText ?? null, recettes: app?.draft?.recipes ?? null };
+      },
+      /**
+       * The "request this automation" issue for an item (uuid of an item, or of an actor with `itemId`), as the button builds
+       * it: title, body, URLs, search. No network.
+       */
+      demande: async ({ uuid, itemId=null, kind }) => {
+        const doc = await fromUuid(uuid);
+        const item = itemId ? doc?.items?.get(itemId) : doc;
+        return item ? requestFor(item, { kind }) : null;
+      },
+      /**
+       * Opens the verdict window on an item and clicks "Request…" (or "Report a problem"), with GitHub's search replaced by
+       * `reponse` (the JSON GitHub would answer; `"error"`: the search fails) — never the network. Returns the window's text.
+       */
+      demandeFenetre: async ({ uuid, itemId=null, kind=null, reponse={ items: [] } }) => {
+        const app = await VerdictWindow.open(await fromUuid(uuid));
+        if ( !app ) return null;
+        if ( itemId ) app.itemId = itemId;
+        app.dhbRequest = null;
+        await app.render();
+        const offer = app.element?.querySelector("[data-action=requestPreview]")?.dataset.kind ?? null;
+        if ( !offer ) return { offer, texte: app.element?.innerText ?? null };
+        setSearch(async () => { if ( reponse === "error" ) throw new Error("scenario: search failed"); return reponse; });
+        try {
+          await REQUEST_ACTIONS.requestPreview.call(app, null, { dataset: { kind: kind ?? offer } });
+          await app.render();
+        } finally {
+          setSearch(null);
+        }
+        return { offer, texte: app.element?.innerText ?? null, apercu: app.element?.querySelector(".dhb-request-text")?.textContent ?? null,
+          check: app.dhbRequest?.check ?? null };
       },
       /** Ouvre le créateur et rend son texte (et ses boutons) après rendu. */
       ouvrir: async ({ identifier=null }={}) => {

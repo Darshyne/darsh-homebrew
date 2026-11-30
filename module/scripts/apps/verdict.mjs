@@ -10,6 +10,7 @@ import { draftPanel } from "./reading-panel.mjs";
 import { Creator } from "./creator.mjs";
 import { describeVerdict, summarizeActor } from "../core/verdict.mjs";
 import { listPacks } from "../runtime/packs.mjs";
+import { requestBlock, REQUEST_ACTIONS } from "./request.mjs";
 
 const { ApplicationV2 } = foundry.applications.api;
 const CONTEXT = Object.freeze({ ownSource: MODULE_ID });
@@ -42,7 +43,7 @@ export class VerdictWindow extends ApplicationV2 {
     classes: ["dhb-creator", "dhb-verdict", "das-themed"],
     window: { icon: "fa-solid fa-magnifying-glass", resizable: true, title: "DHB.Verdict.Titre" },
     position: { width: 560, height: 560 },
-    actions: { item: VerdictWindow.#onItem, back: VerdictWindow.#onBack, sheet: VerdictWindow.#onSheet, read: VerdictWindow.#onRead, draft: VerdictWindow.#onDraft }
+    actions: { item: VerdictWindow.#onItem, back: VerdictWindow.#onBack, sheet: VerdictWindow.#onSheet, read: VerdictWindow.#onRead, draft: VerdictWindow.#onDraft, ...REQUEST_ACTIONS }
   };
 
   /** Opens the verdict of an item or of an actor's items (one window per document). */
@@ -57,6 +58,11 @@ export class VerdictWindow extends ApplicationV2 {
 
   get title() {
     return `${loc("Verdict.Titre")} — ${this.subject?.name ?? ""}`;
+  }
+
+  /** The item shown, for the request block (apps/request.mjs). */
+  requestItem() {
+    return this.#item;
   }
 
   /** The item shown: the subject itself, or the actor's item picked in the list. */
@@ -110,7 +116,8 @@ export class VerdictWindow extends ApplicationV2 {
       ${origins ? `<h4>${escape(loc("Verdict.Regles"))}</h4>${origins}` : ""}
       <h4>${escape(loc("Verdict.Donnees"))}</h4>
       <p>${activities}${view.effects ? ` · ${escape(loc("Verdict.Effets", { count: view.effects }))}` : ""}</p>
-      ${this.#readingView(item)}`;
+      ${this.#readingView(item)}
+      ${requestBlock(this, item)}`;
   }
 
   /** Lot 4: what the item's text asks for, once the GM asked to read it; and the flag of a text changed since its draft. */
