@@ -118,11 +118,19 @@ export function sourceOf(draft) {
 
 /**
  * What a request for automation would carry (the request itself is another lot's work): the item, the text's fingerprint and
- * language, and what the text asks for that the workshop could not write — never the text itself beyond the fragments read.
+ * language, and what the text asks for that the workshop could not write — as mechanic codes and engine keys, NEVER a word of
+ * the text: a request leaves the GM's world, the text of a book the GM owns must not. Sentences not understood are counted,
+ * not quoted.
  * @returns {{identifier: string|null, name: string|null, fingerprint: string, language: string, missing: Array<{gap: string,
- *   kind: string, key: string|null, fragment: string}>, unread: string[]}}
+ *   kind: string, key: string|null}>, unread: number}}
  */
 export function requestOf(draft, { identifier=null, name=null }={}) {
-  return { identifier, name, fingerprint: draft?.fingerprint ?? "", language: draft?.language?.read ?? "unknown",
-    missing: (draft?.gaps ?? []).map(g => ({ gap: g.gap, kind: g.kind, key: g.key, fragment: g.fragment })), unread: [...(draft?.unread ?? [])] };
+  const seen = new Set();
+  const missing = [];
+  for ( const g of draft?.gaps ?? [] ) {
+    if ( seen.has(g.kind) ) continue;
+    seen.add(g.kind);
+    missing.push({ gap: g.gap, kind: g.kind, key: g.key });
+  }
+  return { identifier, name, fingerprint: draft?.fingerprint ?? "", language: draft?.language?.read ?? "unknown", missing, unread: (draft?.unread ?? []).length };
 }

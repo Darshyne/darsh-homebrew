@@ -103,13 +103,18 @@ describe("a draft: what the reader proposed, as recipes the GM ticks", () => {
     expect(d.native.map(n => n.kind)).toEqual(["save", "damage"]);
   });
 
-  it("the shape a request for automation would take: gaps and unread sentences, with the fingerprint", () => {
+  it("the shape a request for automation would take: mechanic codes and a count — never a word of the text", () => {
     const d = draft("gust-of-wind");
     const request = requestOf(d, { identifier: "gale-line", name: "Gale Line" });
     expect(request).toMatchObject({ identifier: "gale-line", name: "Gale Line", fingerprint: d.fingerprint, language: "en" });
     expect(request.missing.map(m => m.kind)).toContain("laterTurnsAction");
     expect(Object.keys(request).sort()).toEqual(["fingerprint", "identifier", "language", "missing", "name", "unread"]);
-    expect(requestOf(null)).toEqual({ identifier: null, name: null, fingerprint: "", language: "unknown", missing: [], unread: [] });
+    expect(request.missing.every(m => Object.keys(m).sort().join() === "gap,key,kind")).toBe(true);
+    const secret = draftFrom(readText({ html: "<p>Zorblax the target if it willingly moves. Its quizzle turns blue while it can't sing.</p>" }), { catalogue: RECIPES });
+    expect(secret.unread).toHaveLength(1);
+    expect(JSON.stringify(requestOf(secret, { identifier: "x", name: "X" }))).not.toMatch(/Zorblax|quizzle|willingly moves/);
+    expect(requestOf(secret).unread).toBe(1);
+    expect(requestOf(null)).toEqual({ identifier: null, name: null, fingerprint: "", language: "unknown", missing: [], unread: 0 });
   });
 
   it("an empty reading gives an empty draft", () => {
