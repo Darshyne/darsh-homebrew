@@ -45,6 +45,10 @@
 
 .dhb-add .dhb-group { margin: 0.4rem 0; }
 .dhb-add h5 { margin: 0 0 0.2rem; }
+.dhb-add [hidden] { display: none; }
+.dhb-catalogue-filter { width: 100%; margin: 0.4rem 0 0.2rem; }
+.dhb-checklist { max-height: 9rem; overflow-y: auto; padding: 0.3rem 0.5rem; border: 1px solid var(--das-line, var(--color-border, #7a7971)); border-radius: 4px; }
+.dhb-checklist label { flex: 0 0 calc(33% - 0.75rem); min-width: 8rem; }
 .dhb-add button { width: auto; margin: 0 0.25rem 0.25rem 0; }
 
 .dhb-base { border-left: 3px solid var(--das-accent, var(--color-border-highlight, #ff6400)); padding-left: 0.5rem; }

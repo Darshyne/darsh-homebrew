@@ -6,7 +6,7 @@
  * Chaque saisie porte des `data-*` qui disent où ranger sa valeur ; `readInput` les relit (creator.mjs).
  */
 import { loc, engineLoc, escape } from "../shared.mjs";
-import { fieldVisible } from "../core/creations.mjs";
+import { fieldVisible, searchKey, searchWords, matchesSearch } from "../core/creations.mjs";
 
 const option = (value, label, selected) => `<option value="${escape(value)}" ${selected ? "selected" : ""}>${escape(label)}</option>`;
 const valueLabel = v => engineLoc(`Recette.Valeur.${v}`);
@@ -81,10 +81,32 @@ function select(attrs, choices, value, blank=null) {
   return `<select ${attrs}>${opts.join("")}</select>`;
 }
 
+/**
+ * A list field drawn as tick boxes (kinds `statuses`, `damageTypes`, `creatureTypes`): read back like a `multi` field, one
+ * `data-option` per box. A value already chosen that the world no longer lists (older creation, taken-over base) keeps its box.
+ */
+function checkList(at, choices, value) {
+  const list = [value ?? []].flat();
+  const known = new Set(choices.map(([v]) => v));
+  const all = choices.concat(list.filter(v => !known.has(v)).map(v => [v, v]));
+  return `<div class="dhb-multi dhb-checklist">${all.map(([v, l]) => `<label><input type="checkbox" ${at} data-kind="multi" data-option="${escape(v)}"
+    ${list.includes(v) ? "checked" : ""}> ${escape(l)}</label>`).join("")}</div>`;
+}
+
 /** Le champ d'une recette. `at` : les attributs data qui désignent la valeur. */
 function fieldInput(field, value, { item, at }) {
   const attrs = `${at} data-kind="${field.kind}"`;
   switch ( field.kind ) {
+    case "statuses": {
+      const { conditions, others } = statusGroups();
+      return checkList(at, [...conditions, ...others], value);
+    }
+    case "damageTypes":
+      return checkList(at, configChoices("damageTypes"), value);
+    case "creatureTypes":
+      return checkList(at, configChoices("creatureType"), value);
+    case "text":
+      return `<input type="text" ${attrs} value="${escape(value ?? "")}" maxlength="300">`;
     case "formula":
       return `<input type="text" ${attrs} value="${escape(value ?? "")}" placeholder="1d6">`;
     case "number":
@@ -106,7 +128,7 @@ function fieldInput(field, value, { item, at }) {
     case "activity":
       return select(attrs, activityChoices(item, field.activityTypes), value ?? "", field.required ? loc("Champ.Choisir") : loc("Champ.ActiviteParDefaut"));
     case "effect":
-      return select(attrs, effectChoices(item), value ?? "", loc("Champ.TousLesEffets"));
+      return select(attrs, effectChoices(item), value ?? "", loc(field.required ? "Champ.Choisir" : "Champ.TousLesEffets"));
     default:
       return `<input type="text" ${attrs} value="${escape(value ?? "")}">`;
   }
@@ -180,18 +202,51 @@ export function recipeBlock(recipe, type, values, index, { item, recipes }) {
   </section>`;
 }
 
-/** Le catalogue des recettes, rangé par catégorie, pour en ajouter une. */
-export function catalogue(recipes, used) {
+/**
+ * Le catalogue des recettes, rangé par catégorie, pour en ajouter une. A search box narrows it (`filterCatalogue`): each
+ * button carries the words it answers to — its name, its hint and its category — in `data-search`.
+ */
+export function catalogue(recipes, used, query="") {
   const groups = {};
   for ( const [type, r] of Object.entries(recipes.list) ) (groups[r.category] ??= []).push([type, r]);
-  return Object.entries(groups).map(([category, list]) => `<div class="dhb-group">
-    <h5>${escape(engineLoc(`Recette.Categorie.${category}`))}</h5>
+  const body = Object.entries(groups).map(([category, list]) => {
+    const title = engineLoc(`Recette.Categorie.${category}`);
+    return `<div class="dhb-group">
+    <h5>${escape(title)}</h5>
     ${list.map(([type, r]) => {
       const disabled = r.unique && used.includes(type);
+      const name = engineLoc(`Recette.${type}.Nom`);
+      const hint = engineLoc(`Recette.${type}.Aide`);
       return `<button type="button" data-action="addRecipe" data-type="${type}" ${disabled ? "disabled" : ""}
-        title="${escape(engineLoc(`Recette.${type}.Aide`))}">${escape(engineLoc(`Recette.${type}.Nom`))}</button>`;
+        data-search="${escape(searchKey(`${name} ${hint} ${title}`))}" title="${escape(hint)}">${escape(name)}</button>`;
     }).join("")}
-  </div>`).join("");
+  </div>`;
+  }).join("");
+  return `<input type="search" class="dhb-catalogue-filter" value="${escape(query)}" placeholder="${escape(loc("Automatisation.Chercher"))}"
+      aria-label="${escape(loc("Automatisation.Chercher"))}">
+    ${body}
+    <p class="dhb-hint dhb-catalogue-empty" hidden>${escape(loc("Automatisation.RienTrouve"))}</p>`;
+}
+
+/**
+ * Narrows the catalogue drawn in `root` to the recipes that hold every word typed; a category left empty is hidden, and a
+ * line says so when nothing is left. Shows and hides only: nothing is redrawn, the caret stays in the box.
+ */
+export function filterCatalogue(root, query) {
+  const words = searchWords(query);
+  let shown = 0;
+  for ( const group of root.querySelectorAll(".dhb-add .dhb-group") ) {
+    let kept = 0;
+    for ( const button of group.querySelectorAll("button[data-search]") ) {
+      const keep = matchesSearch(button.dataset.search, words);
+      button.hidden = !keep;
+      if ( keep ) kept++;
+    }
+    group.hidden = !kept;
+    shown += kept;
+  }
+  const empty = root.querySelector(".dhb-catalogue-empty");
+  if ( empty ) empty.hidden = shown > 0;
 }
 
 /**

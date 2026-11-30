@@ -65,13 +65,31 @@ export function fieldVisible(recipe, field, values={}) {
   });
 }
 
+/** The field kinds whose value is a list of ticked choices. */
+const LIST_KINDS = ["multi", "statuses", "damageTypes", "creatureTypes"];
+
+/** A text as the catalogue search compares it: lower case, accents dropped ("Dégâts" answers to "degats"). */
+export function searchKey(text) {
+  return String(text ?? "").normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase();
+}
+
+/** The words of a search, in the same form. */
+export function searchWords(query) {
+  return searchKey(query).split(/\s+/).filter(Boolean);
+}
+
+/** Does a search key (`searchKey` of a name and its hint) hold every word typed? No word: everything matches. */
+export function matchesSearch(key, words) {
+  return words.every(w => String(key ?? "").includes(w));
+}
+
 /** Les valeurs de départ d'une recette : les défauts de ses champs. */
 export function defaultValues(recipe) {
   const values = {};
   for ( const f of recipe?.fields ?? [] ) {
     if ( f.default !== undefined ) values[f.key] = structuredClone(f.default);
     else if ( f.kind === "condition" ) values[f.key] = [];
-    else if ( f.kind === "multi" ) values[f.key] = [];
+    else if ( LIST_KINDS.includes(f.kind) ) values[f.key] = [];
   }
   return values;
 }

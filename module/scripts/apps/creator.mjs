@@ -15,7 +15,7 @@ import { creationOf } from "../adapter/store.mjs";
 import { homebrewPack, createPack } from "../adapter/compendium.mjs";
 import { NATURES, identityProblems, identityNotices, createCreation, preview, saveAutomation, removeCreation } from "../runtime/workshop.mjs";
 import * as engine from "../adapter/engine.mjs";
-import { recipeBlock, catalogue, describeIssue } from "./automation-form.mjs";
+import { recipeBlock, catalogue, filterCatalogue, describeIssue } from "./automation-form.mjs";
 
 const { ApplicationV2, DialogV2 } = foundry.applications.api;
 
@@ -111,6 +111,20 @@ export class Creator extends ApplicationV2 {
     this.element.addEventListener("change", event => this.#onChange(event));
     this.element.addEventListener("dragover", event => event.preventDefault());
     this.element.addEventListener("drop", event => this.#onDrop(event));
+    // The catalogue search narrows the list as the GM types, without redrawing the window.
+    this.element.addEventListener("input", event => {
+      if ( !event.target.classList?.contains("dhb-catalogue-filter") ) return;
+      this.catalogueQuery = event.target.value;
+      filterCatalogue(this.element, this.catalogueQuery);
+    });
+  }
+
+  /** What was typed in the catalogue search: kept across redraws, applied again after each. */
+  catalogueQuery = "";
+
+  _onRender(context, options) {
+    super._onRender?.(context, options);
+    if ( this.catalogueQuery ) filterCatalogue(this.element, this.catalogueQuery);
   }
 
   /** Les étapes, celle en cours en avant. */
@@ -203,7 +217,7 @@ export class Creator extends ApplicationV2 {
       ${base}
       ${blocks || `<p class="dhb-hint">${escape(loc("Automatisation.Aucune"))}</p>`}
       <details class="dhb-add" ${s.recipes.length ? "" : "open"}><summary><i class="fa-solid fa-plus"></i> ${escape(loc("Automatisation.Ajouter"))}</summary>
-        ${catalogue(recipes, s.recipes.map(r => r.type))}</details>
+        ${catalogue(recipes, s.recipes.map(r => r.type), this.catalogueQuery)}</details>
       ${verdict}
       <details><summary>${escape(loc("Automatisation.Json"))}</summary><pre>${escape(JSON.stringify(entry, null, 2))}</pre></details>`;
   }

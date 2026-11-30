@@ -116,6 +116,22 @@ Hooks.once("ready", () => {
         const app = await Creator.open(identifier);
         return { id: app?.id, texte: app?.element?.innerText ?? null };
       },
+      /** Types these words in the catalogue search of the open creator; returns the automations still offered (their types). */
+      chercher: ({ query="" }={}) => {
+        const app = Array.from(foundry.applications.instances.values()).find(a => a instanceof Creator);
+        const input = app?.element?.querySelector(".dhb-catalogue-filter");
+        if ( !input ) return null;
+        input.value = query;
+        input.dispatchEvent(new Event("input", { bubbles: true }));
+        return Array.from(app.element.querySelectorAll(".dhb-add button[data-search]")).filter(b => !b.hidden).map(b => b.dataset.type);
+      },
+      /** The inputs the open creator draws for its automations: `{ recipe, field, kind, option, checked, value }` each. */
+      saisies: () => {
+        const app = Array.from(foundry.applications.instances.values()).find(a => a instanceof Creator);
+        return Array.from(app?.element?.querySelectorAll("[data-recipe][data-field]:not(button)") ?? []).map(el => ({
+          recipe: Number(el.dataset.recipe), field: el.dataset.field, kind: el.dataset.kind ?? null, option: el.dataset.option ?? null,
+          checked: el.type === "checkbox" ? el.checked : null, value: el.type === "checkbox" ? null : el.value }));
+      },
       /** Le texte de toutes les fenêtres du créateur ouvertes. */
       fenetres: () => Array.from(foundry.applications.instances.values()).filter(a => a instanceof Creator)
         .map(a => ({ id: a.id, step: a.draft?.step, texte: a.element?.innerText })),
