@@ -1,6 +1,7 @@
 /**
  * Les tables de l'atelier, tenues à jour auprès du moteur sur chaque client (SPEC §7, §8.4, §8.5) :
- * - les packs importés, chacun sous sa source `pack:<id>`, avec ses sources (id de document → identifiant) ;
+ * - les packs importés, chacun sous sa source `pack:<id>`, avec ses sources (id de document → identifiant) and its aliases
+ *   (foreign identifier → engine identifier) ;
  * - les créations, sous la source de l'atelier, enregistrées **après** les packs (le moteur fusionne dans l'ordre : elles l'emportent).
  *
  * Au démarrage, par le hook `dnd5e-combat.registerContent` (appelé une fois à `setup`, s'y inscrire pendant `init`) ; ensuite à chaque
@@ -36,10 +37,13 @@ function registerAll(register=engine.register) {
   for ( const source of packSources ) engine.unregister(source);
   packSources.clear();
   engine.unregister(MODULE_ID);
-  for ( const { source, table, sources } of currentPlan() ) {
-    const result = register(source, table, Object.keys(sources).length ? { sources } : undefined);
+  for ( const { source, table, sources, aliases } of currentPlan() ) {
+    const options = { ...(Object.keys(sources).length ? { sources } : {}), ...(Object.keys(aliases).length ? { aliases } : {}) };
+    const result = register(source, table, Object.keys(options).length ? options : undefined);
     packSources.add(source);
-    if ( result ) log.info(`${source}: ${result.accepted.length} rule(s)${result.sources?.length ? `, ${result.sources.length} source(s)` : ""}`);
+    if ( result ) log.info(`${source}: ${result.accepted.length} rule(s)${result.sources?.length ? `, ${result.sources.length} source(s)` : ""}${
+      result.aliases?.length ? `, ${result.aliases.length} alias(es)` : ""}`);
+    if ( result?.rejectedAliases?.length ) log.warn(`${source}: aliases rejected`, result.rejectedAliases);
   }
   return register(MODULE_ID, currentTable());
 }

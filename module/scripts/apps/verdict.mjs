@@ -83,8 +83,11 @@ export class VerdictWindow extends ApplicationV2 {
     const back = (this.subject.documentName === "Actor")
       ? `<button type="button" class="dhb-icon" data-action="back" title="${escape(loc("Verdict.Retour"))}"><i class="fa-solid fa-arrow-left"></i></button>` : "";
     const identifier = view.identifier
-      ? `<code>${escape(view.identifier)}</code>${view.identifierFrom ? ` <span class="dhb-hint">${escape(loc(`Verdict.De.${view.identifierFrom}`))}</span>` : ""}`
+      ? `<code>${escape(view.identifier)}</code>${view.identifierFrom
+        ? ` <span class="dhb-hint">${escape(loc(`Verdict.De.${view.identifierFrom}`, { alias: view.alias ?? "" }))}</span>` : ""}`
       : escape(loc("Verdict.SansIdentifiant"));
+    // Rules written for an activity or an effect this item lacks: named, with who wrote them.
+    const unresolved = view.unresolved.map(u => `<li>${escape(loc("Verdict.NonResolu", { key: u.key, selector: u.selector, origin: originLabel(u) }))}</li>`).join("");
     const notes = view.notes.map(code => `<p class="dhb-warn">${escape(loc(`Verdict.Note.${code}`))}</p>`).join("");
     const origins = view.origins.map(origin => `<div class="dhb-recipe">
         <h4>${escape(originLabel(origin))}</h4>
@@ -98,6 +101,7 @@ export class VerdictWindow extends ApplicationV2 {
       <p>${escape(loc("Verdict.Identifiant"))} ${identifier}</p>
       ${this.#status(view)}
       ${notes}
+      ${unresolved ? `<ul class="dhb-reasons">${unresolved}</ul>` : ""}
       ${origins ? `<h4>${escape(loc("Verdict.Regles"))}</h4>${origins}` : ""}
       <h4>${escape(loc("Verdict.Donnees"))}</h4>
       <p>${activities}${view.effects ? ` · ${escape(loc("Verdict.Effets", { count: view.effects }))}` : ""}</p>`;

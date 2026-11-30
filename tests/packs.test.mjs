@@ -1,7 +1,8 @@
 import { describe, it, expect } from "vitest";
 import {
   parseVersion, compareVersions, isRange, satisfies, parseJson, migratePack, readPack, normalizePacksStore, withPack, withoutPack,
-  withEnabled, importDecision, packStatus, registrationPlan, conflicts, summarizeImport, buildPack, packToJson, packFileName, sourceOf
+  withEnabled, importDecision, packStatus, registrationPlan, conflicts, summarizeImport, buildPack, packToJson, packFileName, sourceOf,
+  aliasConflicts, coverage, FORMAT_VERSION, FORMAT_MIGRATIONS, STATUS_CODES, DATA_ONLY_KEYS
 } from "../module/scripts/core/packs.mjs";
 import { pathToFileURL } from "node:url";
 import { resolve } from "node:path";
@@ -9,9 +10,14 @@ import { CORE } from "./das-core.mjs";
 
 // Le validateur du moteur (voir tests/creations.test.mjs). `validateSources` n'existe que depuis le §277 du moteur : à défaut, le
 // contrôle local de l'atelier.
-const { validateEntry, validateSources } = await import(pathToFileURL(resolve(CORE, "module/scripts/core/content.mjs")).href);
+const { validateEntry, validateSources, validateAliases } = await import(pathToFileURL(resolve(CORE, "module/scripts/core/content.mjs")).href);
 const facts = new Proxy({}, { has: () => true, get: () => true });
-const engine = { validate: entry => validateEntry(entry, { facts }), ...(validateSources ? { validateSources } : {}) };
+// `validateAliases`: an engine with aliases only (Homebrew ++ lot 2); the engine's API also refuses an alias of an identifier it
+// ships content for — here "fire-bolt" plays that part.
+const engine = { validate: entry => validateEntry(entry, { facts }), ...(validateSources ? { validateSources } : {}),
+  ...(validateAliases ? { validateAliases: aliases => validateAliases(aliases, { reserved: id => id === "fire-bolt" }) } : {}) };
+/** Whether the engine under test knows aliases and role selectors (a Core before lot 2 does not: those tests are skipped). */
+const LOT2 = typeof validateAliases === "function";
 
 /** Un pack synthétique : des règles sur des identifiants inventés ou SRD, aucun contenu. */
 const pack = (over={}) => ({
@@ -25,7 +31,8 @@ const pack = (over={}) => ({
   },
   ...over
 });
-const env = (over={}) => ({ engineVersion: "0.267.0", contentVersion: 1, isModuleActive: () => true, sourcesSupported: true, ...over });
+const env = (over={}) => ({ engineVersion: "0.267.0", contentVersion: 1, isModuleActive: () => true, sourcesSupported: true, aliasesSupported: true,
+  builtinKeys: () => null, ...over });
 
 describe("versions", () => {
   it("lecture, comparaison, contraintes", () => {
@@ -60,7 +67,7 @@ describe("lecture d'un pack", () => {
     expect(parseJson("{ pas du json").errors[0].code).toBe("NotJson");
     expect(readPack([], engine).errors[0].code).toBe("NotObject");
     expect(readPack(pack({ format: "autre" }), engine).errors[0].code).toBe("Format");
-    expect(readPack(pack({ formatVersion: 2 }), engine).errors[0].code).toBe("FormatNewer");
+    expect(readPack(pack({ formatVersion: FORMAT_VERSION + 1 }), engine).errors[0].code).toBe("FormatNewer");
     expect(readPack(pack({ formatVersion: "1" }), engine).errors[0].code).toBe("FormatVersion");
   });
 
@@ -99,7 +106,147 @@ describe("migration du format", () => {
   });
 
   it("au format courant, rien ne change", () => {
-    expect(migratePack(pack()).pack).toEqual(pack());
+    const current = pack({ formatVersion: FORMAT_VERSION, aliases: { "poing-essai": "poing-d-essai" } });
+    expect(migratePack(current).pack).toEqual(current);
+  });
+
+  it("format 1 → 2: a format 1 pack is read as a format 2 pack without aliases", () => {
+    expect(FORMAT_VERSION).toBe(2);
+    expect(Object.keys(FORMAT_MIGRATIONS)).toEqual(["1"]);
+    const { pack: migrated, errors } = migratePack(pack());
+    expect(errors).toEqual([]);
+    expect(migrated).toEqual({ ...pack(), formatVersion: 2, aliases: {} });
+    // A key named `aliases` in a format 1 file meant nothing then (unknown key, ignored): it is not promoted.
+    expect(migratePack(pack({ aliases: { "poing-essai": "fire-bolt" } })).pack.aliases).toEqual({});
+    const read = readPack(pack(), engine);
+    expect(read.errors).toEqual([]);
+    expect(read.pack.formatVersion).toBe(2);
+    expect(read.pack.aliases).toEqual({});
+  });
+});
+
+describe("aliases and role selectors (pack format 2)", () => {
+  const v2 = (over={}) => pack({ formatVersion: 2, ...over });
+
+  it("aliases are read, kept and registered with the pack", () => {
+    const { pack: p, errors } = readPack(v2({ aliases: { "poing-essai": "poing-d-essai", "essai-fist": "poing-d-essai" } }), engine);
+    expect(errors).toEqual([]);
+    expect(p.aliases).toEqual({ "poing-essai": "poing-d-essai", "essai-fist": "poing-d-essai" });
+    const plan = registrationPlan(withPack({}, p), env());
+    expect(plan[0].aliases).toEqual(p.aliases);
+    expect(plan[0].sources).toEqual({ essaiDocument001: "poing-d-essai" });
+  });
+
+  it("wrong aliases refuse the import, in the engine's words", () => {
+    const shape = readPack(v2({ aliases: { "Pas Bon": "poing-d-essai" } }), engine);
+    expect(shape.errors.map(e => e.code)).toEqual(["Aliases"]);
+    expect(shape.pack.aliases).toEqual({});
+    expect(readPack(v2({ aliases: [] }), engine).errors[0].code).toBe("Aliases");
+    // Without the engine's check (an engine before aliases): the shape is still checked here.
+    const local = readPack(v2({ aliases: { ok: "Pas Bon", "Pas Bon": "ok" } }), { validate: engine.validate });
+    expect(local.errors).toHaveLength(1);
+    expect(local.errors[0].data.errors).toContain("aliases.ok: kebab-case identifier expected");
+    expect(local.errors[0].data.errors).toContain("aliases.Pas Bon: kebab-case identifier expected as the key");
+  });
+
+  it.skipIf(!LOT2)("the engine's own refusals come through: a chain, an identifier the engine ships content for", () => {
+    const chain = readPack(v2({ aliases: { a: "b", b: "c" } }), engine);
+    expect(chain.errors[0].code).toBe("Aliases");
+    expect(chain.errors[0].data.errors).toMatch(/is itself an alias/);
+    const taken = summarizeImport(v2({ aliases: { "fire-bolt": "poing-d-essai" } }), { engine, store: {}, env: env() });
+    expect(taken.canImport).toBe(false);
+    expect(taken.errors[0].data.errors).toMatch(/already has content/);
+  });
+
+  it.skipIf(!LOT2)("rules may cite an activity or an effect by role; a malformed selector is a wrong rule", () => {
+    const rules = { "poing-d-essai": { curesOn: "@save", usageLimits: { "@attack:2": { oncePerTurn: true } }, savedEffects: ["@effect:1"] } };
+    const ok = readPack(v2({ rules }), engine);
+    expect(ok.ruleErrors).toEqual({});
+    expect(ok.pack.rules).toEqual(rules);
+    const bad = summarizeImport(v2({ rules: { "poing-d-essai": { curesOn: "@save:0" } } }), { engine, store: {}, env: env() });
+    expect(Object.keys(bad.ruleErrors)).toEqual(["poing-d-essai"]);
+    expect(bad.canImport).toBe(false);
+  });
+
+  it("a pack with aliases on an engine without them is weakened, like one with sources on an engine without sources", () => {
+    const p = readPack(v2({ aliases: { "poing-essai": "poing-d-essai" } }), engine).pack;
+    expect(packStatus({ pack: p, enabled: true }, env({ aliasesSupported: false }))).toMatchObject({ active: true, warnings: [{ code: "AliasesUnsupported" }] });
+    expect(packStatus({ pack: p, enabled: true }, env()).warnings).toEqual([]);
+    expect(packStatus({ pack: { ...p, aliases: {} }, enabled: true }, env({ aliasesSupported: false })).warnings).toEqual([]);
+    expect(STATUS_CODES).toContain("AliasesUnsupported");
+  });
+
+  it("alias conflicts: several targets for one identifier, and an alias some table also writes rules under", () => {
+    const plan = [
+      { source: "pack:a", table: { "frost-wave": {} }, aliases: { "wave-of-frost": "frost-wave", "icy-wave": "frost-wave" } },
+      { source: "pack:b", table: { "icy-wave": {} }, aliases: { "wave-of-frost": "frost-burst", "old-name": "frost-wave" } },
+      { source: "pack:c", table: {} }
+    ];
+    const out = aliasConflicts({ plan, creations: ["old-name"], builtin: () => false });
+    expect(out.targets).toEqual([
+      { alias: "wave-of-frost", claims: [{ source: "pack:a", target: "frost-wave" }, { source: "pack:b", target: "frost-burst" }] }
+    ]);
+    expect(out.shadows).toEqual([
+      { alias: "icy-wave", target: "frost-wave", source: "pack:a", rules: ["pack:b"] },
+      { alias: "old-name", target: "frost-wave", source: "pack:b", rules: ["creations"] }
+    ]);
+    expect(aliasConflicts({ plan: [{ source: "pack:a", table: {}, aliases: { x: "y" } }, { source: "pack:b", table: {}, aliases: { x: "y" } }] }))
+      .toEqual({ targets: [], shadows: [] });
+  });
+
+  it("the import summary shows the aliases and what they meet, from this pack's side only", () => {
+    const other = readPack(v2({ id: "autre-essai", rules: { "essai-fist": { recast: true } }, aliases: { "poing-essai": "autre-cible" }, sources: {} }), engine).pack;
+    const store = withPack({}, other);
+    const sum = summarizeImport(v2({ aliases: { "poing-essai": "poing-d-essai", "essai-fist": "poing-d-essai" } }), { engine, store, env: env() });
+    expect(sum.canImport).toBe(true);
+    expect(sum.aliasCount).toBe(2);
+    expect(sum.aliases).toEqual([{ alias: "essai-fist", target: "poing-d-essai" }, { alias: "poing-essai", target: "poing-d-essai" }]);
+    expect(sum.aliasConflicts).toEqual([
+      { alias: "poing-essai", claims: [{ source: "pack:autre-essai", target: "autre-cible" }, { source: "pack:pack-essai", target: "poing-d-essai" }] }
+    ]);
+    expect(sum.aliasShadows).toEqual([{ alias: "essai-fist", target: "poing-d-essai", source: "pack:pack-essai", rules: ["pack:autre-essai"] }]);
+    // A pack without aliases meets none.
+    expect(summarizeImport(pack(), { engine, store, env: env() })).toMatchObject({ aliasCount: 0, aliases: [], aliasConflicts: [], aliasShadows: [] });
+  });
+});
+
+describe("what the engine already ships (dnd5e-combat#243)", () => {
+  const shipped = { "fire-bolt": { recast: true, dataFixes: [{ path: "system.x", value: 1 }] }, "repaired-only": { dataFixes: [{ path: "system.y", value: 2 }] } };
+  const builtinKeys = id => shipped[id] ?? null;
+
+  it("coverage: rule keys the engine ships under the pack's identifiers, the same rule repeated, data repairs carried", () => {
+    expect(DATA_ONLY_KEYS).toEqual(["dataFixes", "spellFixes"]);
+    const rules = {
+      "fire-bolt": { recast: true, healMax: true },                              // the engine ships rule keys here; `recast` is repeated as is
+      "repaired-only": { recast: true },                                         // only a data repair there: a pack may add rule keys
+      "with-fixes": { dataFixes: [{ path: "system.z", value: 3 }], recast: true },   // …but never these two keys
+      "plain-essai": { recast: true }
+    };
+    expect(coverage(rules, builtinKeys)).toEqual([
+      { identifier: "fire-bolt", shipped: ["recast"], same: ["recast"], fixes: [] },
+      { identifier: "with-fixes", shipped: [], same: [], fixes: ["dataFixes"] }
+    ]);
+    expect(coverage(rules, () => null)).toEqual([{ identifier: "with-fixes", shipped: [], same: [], fixes: ["dataFixes"] }]);
+    expect(coverage(rules)).toHaveLength(1);
+    // Same value written in another key order: still the same rule.
+    expect(coverage({ "fire-bolt": { recast: true } }, () => ({ aura: { radius: 10, units: "ft" }, recast: true }))[0].same).toEqual(["recast"]);
+  });
+
+  it("a warning, never a refusal: in the import summary and in the pack's status", () => {
+    const raw = pack({ rules: { "fire-bolt": { recast: true }, "with-fixes": { spellFixes: {}, recast: true }, "plain-essai": { recast: true } }, sources: {} });
+    const sum = summarizeImport(raw, { engine: { validate: () => [] }, store: {}, env: env({ builtinKeys }), builtin: id => !!shipped[id] });
+    expect(sum.canImport).toBe(true);
+    expect(sum.coverage.map(c => c.identifier)).toEqual(["fire-bolt", "with-fixes"]);
+    expect(sum.status.active).toBe(true);
+    expect(sum.status.warnings).toEqual([]);
+    expect(sum.status.notes).toEqual([
+      { code: "CoreCovers", data: { count: 1, identifiers: "fire-bolt" } },
+      { code: "DataFixes", data: { count: 1, identifiers: "with-fixes" } }
+    ]);
+    // Nothing to say: no note.
+    expect(packStatus({ pack: readPack(pack(), engine).pack, enabled: true }, env({ builtinKeys })).notes
+      .map(n => n.code)).toEqual(["CoreCovers"]);
+    expect(packStatus({ pack: readPack(pack(), engine).pack, enabled: true }, env()).notes).toEqual([]);
   });
 });
 
@@ -138,7 +285,7 @@ describe("état et enregistrement", () => {
   const p = readPack(pack(), engine).pack;
 
   it("actif, désactivé, module requis absent, autre version du schéma, moteur trop ancien", () => {
-    expect(packStatus({ pack: p, enabled: true }, env())).toEqual({ active: true, reasons: [], warnings: [] });
+    expect(packStatus({ pack: p, enabled: true }, env())).toEqual({ active: true, reasons: [], warnings: [], notes: [] });
     expect(packStatus({ pack: p, enabled: false }, env()).reasons.map(r => r.code)).toEqual(["Disabled"]);
     const premium = { ...p, requires: { modules: ["module-absent", "module-present"] } };
     expect(packStatus({ pack: premium, enabled: true }, env({ isModuleActive: id => id === "module-present" })).reasons)
@@ -222,6 +369,16 @@ describe("export", () => {
     expect(errors).toEqual([]);
     expect(ruleErrors).toEqual({});
     expect(Object.keys(JSON.parse(text).rules)).toEqual(["aa-essai", "zz-essai"]);
+    // The file is always written in the current format, aliases included, items last.
+    expect(JSON.parse(text).formatVersion).toBe(FORMAT_VERSION);
+    expect(JSON.parse(text).aliases).toEqual({});
+    expect(Object.keys(JSON.parse(text)).at(-1)).toBe("items");
+    const withAliases = packToJson(buildPack({ id: "alias-essai", title: "Alias", contentVersion: 1, rules: { "aa-essai": { recast: true } },
+      aliases: { "zz-autre": "aa-essai", "bb-autre": "aa-essai" } }));
+    expect(Object.keys(JSON.parse(withAliases).aliases)).toEqual(["bb-autre", "zz-autre"]);
+    // A pack stored before format 2 (no `aliases`) is exported in format 2.
+    const { aliases: _none, ...stored } = { ...built, formatVersion: 1 };
+    expect(JSON.parse(packToJson(stored))).toMatchObject({ formatVersion: 2, aliases: {} });
     expect(back.items.documents).toHaveLength(1);
     expect(back.requires).toEqual({ "dnd5e-combat": ">=0.267.0", modules: [] });
     expect(packFileName(back)).toBe("mes-creations-1.0.0.das-pack.json");

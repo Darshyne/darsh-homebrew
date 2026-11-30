@@ -49,7 +49,7 @@ export function takenElsewhere(identifier, source) {
     || !(api.registered?.()[source] ?? []).includes(identifier);
 }
 
-/** Enregistre (ou remplace) une table auprès du moteur, sur ce client ; `options.sources` : moteur ≥ §277. */
+/** Enregistre (ou remplace) une table auprès du moteur, sur ce client ; `options.sources` : moteur ≥ §277 ; `options.aliases`: an engine with aliases. */
 export function register(source, table, options) {
   return content()?.register(source, table, options) ?? null;
 }
@@ -64,15 +64,22 @@ export function registered() {
   return content()?.registered?.() ?? {};
 }
 
-/** De quoi lire un pack : la validation d'une entrée, et celle d'une table de sources quand le moteur l'a (§277). */
+/**
+ * De quoi lire un pack : la validation d'une entrée, celle d'une table de sources quand le moteur l'a (§277), and that of an
+ * alias table when the engine has aliases.
+ */
 export function validators() {
   const api = content();
-  return { validate, ...(typeof api?.validateSources === "function" ? { validateSources: api.validateSources } : {}) };
+  return { validate, ...(typeof api?.validateSources === "function" ? { validateSources: api.validateSources } : {}),
+    ...(typeof api?.validateAliases === "function" ? { validateAliases: api.validateAliases } : {}) };
 }
 
 /**
  * Ce qui décide si un pack agit dans ce monde : version du moteur et de son schéma, modules actifs, sources enregistrables.
- * @returns {{engineVersion: string, contentVersion: number, isModuleActive: (id: string) => boolean, sourcesSupported: boolean}}
+ * `aliasesSupported`: the engine registers aliases (`api.content.aliases`). `builtinKeys(id)`: the entry the engine itself ships
+ * under an identifier, tables apart (`api.content.builtin`), or null.
+ * @returns {{engineVersion: string, contentVersion: number, isModuleActive: (id: string) => boolean, sourcesSupported: boolean,
+ *   aliasesSupported: boolean, builtinKeys: (id: string) => (object|null)}}
  */
 export function environment() {
   const api = content();
@@ -80,7 +87,9 @@ export function environment() {
     engineVersion: game.modules.get(ENGINE_ID)?.version ?? "0.0.0",
     contentVersion: api?.version ?? 0,
     isModuleActive: id => !!game.modules.get(id)?.active,
-    sourcesSupported: typeof api?.sources === "function"
+    sourcesSupported: typeof api?.sources === "function",
+    aliasesSupported: typeof api?.aliases === "function",
+    builtinKeys: id => api?.builtin?.[id] ?? null
   };
 }
 

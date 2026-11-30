@@ -31,10 +31,37 @@ describe("item verdict, in the workshop's words", () => {
     ] }, ctx);
     expect(view.status).toBe("rules");
     expect(view.origins).toEqual([
-      { kind: "engine", id: null, keys: [{ key: "recast", redundant: false }] },
-      { kind: "pack", id: "winter", keys: [{ key: "recast", redundant: true }, { key: "aura", redundant: false }] }
+      { kind: "engine", id: null, keys: [{ key: "recast", redundant: false }], unresolved: [] },
+      { kind: "pack", id: "winter", keys: [{ key: "recast", redundant: true }, { key: "aura", redundant: false }], unresolved: [] }
     ]);
     expect(view.notes).toEqual(["Redundant"]);
+    expect(view.unresolved).toEqual([]);
+    expect(view.alias).toBe(null);
+  });
+
+  it("an alias: the identifier the item carries is kept beside the one it is read under", () => {
+    const view = describeVerdict({ ...base, identifierFrom: "alias", alias: "wave-of-frost" }, ctx);
+    expect(view.identifier).toBe("frost-wave");
+    expect(view.identifierFrom).toBe("alias");
+    expect(view.alias).toBe("wave-of-frost");
+    // An alias is only said with its origin.
+    expect(describeVerdict({ ...base, alias: "wave-of-frost" }, ctx).alias).toBe(null);
+  });
+
+  it("role selectors that found nothing on the item: named with who wrote the rule, and a note", () => {
+    const view = describeVerdict({ ...base, status: "rules", keys: ["curesOn"], layers: [
+      { layer: "registered", source: "pack:winter", keys: ["curesOn"], redundant: [], unresolved: ["@attack"] },
+      { layer: "world", source: null, keys: [], redundant: [], unresolved: ["@effect:2"] }
+    ], unresolved: [
+      { layer: "registered", source: "pack:winter", key: "usageLimits", selector: "@attack" },
+      { layer: "world", source: null, key: "savedEffects", selector: "@effect:2" }
+    ] }, ctx);
+    expect(view.unresolved).toEqual([
+      { kind: "pack", id: "winter", key: "usageLimits", selector: "@attack" },
+      { kind: "world", id: null, key: "savedEffects", selector: "@effect:2" }
+    ]);
+    expect(view.origins.map(o => o.unresolved)).toEqual([["@attack"], ["@effect:2"]]);
+    expect(view.notes).toEqual(["Unresolved"]);
   });
 
   it("notes: content not applied at this level, data fix only, no identifier", () => {

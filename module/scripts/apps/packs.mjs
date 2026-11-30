@@ -91,6 +91,8 @@ export class PacksManager extends ApplicationV2 {
     const rows = packs.length ? packs.map(p => {
       const state = !p.enabled ? "off" : (p.active ? "on" : "blocked");
       const reasons = p.reasons.filter(r => r.code !== "Disabled").concat(p.warnings).map(r => `<li>${escape(describe("Etat", r))}</li>`).join("");
+      // What its author should look at, with nothing broken: rules DAS · Core now ships itself, data repairs a pack should not carry.
+      const notes = (p.notes ?? []).map(r => `<li>${escape(describe("Etat", r))}</li>`).join("");
       return `<div class="dhb-recipe dhb-pack dhb-pack-${state}" data-pack="${escape(p.id)}">
         <header>
           <h4>${escape(p.title)} <span class="dhb-hint">${escape(p.id)} · ${escape(p.version)}</span></h4>
@@ -99,9 +101,11 @@ export class PacksManager extends ApplicationV2 {
           <button type="button" class="dhb-icon" data-action="exportPack" title="${escape(loc("Paquet.Exporter"))}"><i class="fa-solid fa-file-export"></i></button>
           <button type="button" class="dhb-icon" data-action="remove" title="${escape(loc("Paquet.Retirer"))}"><i class="fa-solid fa-trash"></i></button>
         </header>
-        <p class="dhb-hint">${escape(loc("Paquet.Ligne", { authors: p.authors.join(", ") || "—", rules: p.ruleCount, sources: p.sourceCount, items: p.itemCount }))}</p>
+        <p class="dhb-hint">${escape(loc("Paquet.Ligne", { authors: p.authors.join(", ") || "—", rules: p.ruleCount, sources: p.sourceCount, items: p.itemCount }))}${
+          p.aliasCount ? ` · ${escape(loc("Paquet.LigneAlias", { aliases: p.aliasCount }))}` : ""}</p>
         <p class="dhb-pack-state">${escape(loc(`Paquet.Statut.${state}`))}</p>
         ${reasons ? `<ul class="dhb-reasons">${reasons}</ul>` : ""}
+        ${notes ? `<ul class="dhb-reasons dhb-hint">${notes}</ul>` : ""}
       </div>`;
     }).join("") : `<p>${escape(loc("Paquet.Aucun"))}</p>`;
     return `<h3>${escape(loc("Paquet.Importes"))}</h3>
@@ -124,6 +128,17 @@ export class PacksManager extends ApplicationV2 {
     const errors = s.errors.map(e => `<li>${escape(describe("Erreur", e))}</li>`).join("");
     const warnings = s.warnings.map(e => `<li>${escape(describe("Erreur", e))}</li>`).join("");
     const conflicts = s.conflicts.map(c => `<li><code>${escape(c.identifier)}</code> : ${escape(c.sources.map(sourceLabel).join(" < "))}</li>`).join("");
+    const weakened = s.status.warnings.map(r => `<li>${escape(describe("Etat", r))}</li>`).join("");
+    const aliases = s.aliases.map(a => `<li><code>${escape(a.alias)}</code> → <code>${escape(a.target)}</code></li>`).join("");
+    const aliasConflicts = [
+      ...s.aliasConflicts.map(c => loc("Paquet.Alias.Cibles", { alias: c.alias, claims: c.claims.map(x => `${sourceLabel(x.source)} → ${x.target}`).join(" < ") })),
+      ...s.aliasShadows.map(x => loc("Paquet.Alias.Masque", { alias: x.alias, target: x.target, source: sourceLabel(x.source), rules: x.rules.map(sourceLabel).join(", ") }))
+    ].map(text => `<li>${escape(text)}</li>`).join("");
+    const coverage = [
+      ...s.coverage.filter(c => c.shipped.length).map(c => loc(c.same.length ? "Paquet.Couvert.Identique" : "Paquet.Couvert.Ligne",
+        { identifier: c.identifier, keys: c.shipped.join(", "), same: c.same.join(", ") })),
+      ...s.coverage.filter(c => c.fixes.length).map(c => loc("Paquet.Couvert.Corrections", { identifier: c.identifier, keys: c.fixes.join(", ") }))
+    ].map(text => `<li>${escape(text)}</li>`).join("");
     const status = s.status.active ? "" : `<p class="dhb-error">${escape(loc("Paquet.SeraInactif"))}</p>
       <ul class="dhb-reasons">${s.status.reasons.map(r => `<li>${escape(describe("Etat", r))}</li>`).join("")}</ul>`;
     return `<h3>${escape(loc("Paquet.Resume"))}</h3>
@@ -135,6 +150,7 @@ export class PacksManager extends ApplicationV2 {
         ${row(loc("Paquet.Champ.Licence"), escape(p.license || "—"))}
         ${row(loc("Paquet.Champ.Regles"), escape(String(s.ruleCount)))}
         ${row(loc("Paquet.Champ.Sources"), escape(String(s.sourceCount)))}
+        ${row(loc("Paquet.Champ.Alias"), escape(String(s.aliasCount)))}
         ${row(loc("Paquet.Champ.Items"), escape(String(s.itemCount)))}
         ${row(loc("Paquet.Champ.Moteur"), escape(`${s.engine.range || "—"} (${s.engine.version})`), s.engine.ok)}
         ${row(loc("Paquet.Champ.Schema"), escape(`${s.contentVersion.pack} / ${s.contentVersion.engine}`), s.contentVersion.ok)}
@@ -143,9 +159,14 @@ export class PacksManager extends ApplicationV2 {
       ${status}
       ${errors || ruleErrors ? `<p class="dhb-error">${escape(loc("Paquet.Refuse"))}</p><ul class="dhb-reasons">${errors}${ruleErrors}</ul>` : ""}
       ${warnings ? `<ul class="dhb-reasons dhb-hint">${warnings}</ul>` : ""}
+      ${weakened ? `<p class="dhb-warn">${escape(loc("Paquet.SeraAffaibli"))}</p><ul class="dhb-reasons">${weakened}</ul>` : ""}
+      ${coverage ? `<h4>${escape(loc("Paquet.Couvert.Titre"))}</h4><p class="dhb-hint">${escape(loc("Paquet.Couvert.Aide"))}</p><ul class="dhb-reasons">${coverage}</ul>` : ""}
+      ${aliasConflicts ? `<h4>${escape(loc("Paquet.Alias.Conflits"))}</h4><p class="dhb-hint">${escape(loc("Paquet.Alias.ConflitsAide"))}</p><ul class="dhb-reasons">${aliasConflicts}</ul>` : ""}
       ${conflicts ? `<h4>${escape(loc("Paquet.Conflits"))}</h4><p class="dhb-hint">${escape(loc("Paquet.ConflitsAide"))}</p><ul class="dhb-reasons">${conflicts}</ul>` : ""}
       <details><summary>${escape(loc("Paquet.Identifiants", { n: s.ruleCount }))}</summary>
         <p class="dhb-ids">${s.identifiers.map(i => `<code>${escape(i)}</code>`).join(" ")}</p></details>
+      ${aliases ? `<details open><summary>${escape(loc("Paquet.Alias.Liste", { n: s.aliasCount }))}</summary>
+        <p class="dhb-hint">${escape(loc("Paquet.Alias.Aide"))}</p><ul class="dhb-reasons">${aliases}</ul></details>` : ""}
       ${s.itemCount ? `<p class="dhb-hint">${escape(loc("Paquet.ItemsAide"))}</p>` : ""}`;
   }
 

@@ -3,9 +3,13 @@
  * monde, état (actif ou non, et pourquoi), ordre d'enregistrement auprès du moteur, conflits, export.
  *
  * Un pack est un fichier JSON qui ne porte que des règles, indexées par identifiant dnd5e :
- *   { format: "das-pack", formatVersion: 1, id, title, version, authors, license, contentVersion,
+ *   { format: "das-pack", formatVersion: 2, id, title, version, authors, license, contentVersion,
  *     requires: { "dnd5e-combat": ">=0.267.0", modules: [] }, sources: { idDocument: identifiant }, rules: { identifiant: entrée },
- *     items?: { documents: [] } }
+ *     aliases: { foreignIdentifier: engineIdentifier }, items?: { documents: [] } }
+ *
+ * Format 2 (Homebrew ++ lot 2): `aliases` — items that are the same spell or feature under another identifier are read under the
+ * engine's — and, in `rules`, role selectors (`@save`, `@attack:2`, `@effect:1`) wherever an entry takes an activity or effect id:
+ * plain schema entries, validated by the engine like the rest. A format 1 file is read as a format 2 file without aliases.
  *
  * Rangement (réglage monde `packs`, à part des créations) :
  *   { v: 1, packs: { <id>: { pack, enabled, importedAt } } }
@@ -16,29 +20,41 @@
 import { isIdentifier } from "./creations.mjs";
 
 export const PACK_FORMAT = "das-pack";
-export const FORMAT_VERSION = 1;
+export const FORMAT_VERSION = 2;
 export const PACKS_STORE_VERSION = 1;
 /** La source sous laquelle un pack importé est enregistré auprès du moteur (provenance lisible : « pack:mon-pack »). */
 export const SOURCE_PREFIX = "pack:";
 export const ENGINE_ID = "dnd5e-combat";
 
 /**
- * Migrations du format, d'une version à la suivante : `{ 1: pack => pack au format 2 }`. Vide tant que le format n'a qu'une version ;
- * un fichier d'une version plus ancienne sans migration, ou plus récente que celle de l'atelier, est refusé.
+ * Migrations du format, d'une version à la suivante : `{ 1: pack => pack au format 2 }` ; un fichier d'une version plus ancienne
+ * sans migration, ou plus récente que celle de l'atelier, est refusé.
+ * 1 → 2: the format gains `aliases`; a format 1 pack has none. (A key named `aliases` in a format 1 file was an unknown key,
+ * ignored: it is dropped, not promoted.)
  */
-export const FORMAT_MIGRATIONS = Object.freeze({});
+export const FORMAT_MIGRATIONS = Object.freeze({
+  1: pack => ({ ...pack, aliases: {} })
+});
 
 /** Les codes des problèmes (une clé de traduction chacun, tests/lang.test.mjs). */
 export const ISSUE_CODES = Object.freeze([
   "NotJson", "NotObject", "Format", "FormatVersion", "FormatNewer", "FormatNoMigration", "Id", "Title", "Version", "Authors",
-  "License", "ContentVersion", "Requires", "EngineRange", "Modules", "Sources", "Rules", "RulesEmpty", "Items",
+  "License", "ContentVersion", "Requires", "EngineRange", "Modules", "Sources", "Aliases", "Rules", "RulesEmpty", "Items",
   "UnknownKey"
 ]);
 
 /** Les raisons pour lesquelles un pack enregistré n'agit pas (ou agit en partie). */
-export const STATUS_CODES = Object.freeze(["Disabled", "MissingModules", "ContentVersion", "EngineVersion", "SourcesUnsupported"]);
+export const STATUS_CODES = Object.freeze(["Disabled", "MissingModules", "ContentVersion", "EngineVersion", "SourcesUnsupported",
+  "AliasesUnsupported", "CoreCovers", "DataFixes"]);
 
-const KNOWN_KEYS = ["format", "formatVersion", "id", "title", "version", "authors", "license", "contentVersion", "requires", "sources", "rules", "items", "animations"];
+/**
+ * Keys that repair an item's data and are no rule (the engine's `DATA_ONLY_KEYS`, issue dnd5e-combat#243): an engine entry that
+ * only has these is not "done", and a pack may add rule keys under its identifier — but never these two, which would replace the
+ * engine's own repairs whole.
+ */
+export const DATA_ONLY_KEYS = Object.freeze(["dataFixes", "spellFixes"]);
+
+const KNOWN_KEYS = ["format", "formatVersion", "id", "title", "version", "authors", "license", "contentVersion", "requires", "sources", "aliases", "rules", "items", "animations"];
 const isObject = v => (typeof v === "object") && (v !== null) && !Array.isArray(v);
 const issue = (code, data={}) => ({ code, data });
 const isDocId = v => (typeof v === "string") && /^[A-Za-z0-9]{16}$/.test(v);
@@ -116,14 +132,24 @@ function localSourceErrors(sources) {
   ]);
 }
 
+/** An alias table checked here when the engine has no check of its own (an engine without aliases): shape only. */
+function localAliasErrors(aliases) {
+  if ( !isObject(aliases) ) return ["aliases: an object { foreign identifier: engine identifier } expected"];
+  return Object.entries(aliases).flatMap(([k, v]) => [
+    ...(isIdentifier(k) ? [] : [`aliases.${k}: kebab-case identifier expected as the key`]),
+    ...(isIdentifier(v) ? [] : [`aliases.${k}: kebab-case identifier expected`])
+  ]);
+}
+
 /**
- * Lit un pack (objet déjà tiré du JSON) : format, champs, sources, et chaque règle validée par le moteur.
+ * Lit un pack (objet déjà tiré du JSON) : format, champs, sources, alias, et chaque règle validée par le moteur.
  * @param {object} raw
- * @param {{validate: (entry: object) => string[], validateSources?: (sources: object) => string[]}} engine
+ * @param {{validate: (entry: object) => string[], validateSources?: (sources: object) => string[],
+ *   validateAliases?: (aliases: object) => string[]}} engine
  * @returns {{pack: object|null, errors: object[], ruleErrors: Record<string, string[]>, warnings: object[]}}
  *   `pack` : la forme rangée (champs connus seulement), même en présence d'erreurs si sa structure est lisible.
  */
-export function readPack(raw, { validate, validateSources=localSourceErrors }) {
+export function readPack(raw, { validate, validateSources=localSourceErrors, validateAliases=localAliasErrors }) {
   const migrated = migratePack(raw);
   if ( !migrated.pack ) return { pack: null, errors: migrated.errors, ruleErrors: {}, warnings: [] };
   const p = migrated.pack;
@@ -162,6 +188,13 @@ export function readPack(raw, { validate, validateSources=localSourceErrors }) {
     else sources = { ...p.sources };
   }
 
+  let aliases = {};
+  if ( p.aliases !== undefined ) {
+    const aErrors = validateAliases(p.aliases);
+    if ( aErrors.length ) errors.push(issue("Aliases", { errors: aErrors.join(" ; ") }));
+    else aliases = { ...p.aliases };
+  }
+
   const rules = {};
   const ruleErrors = {};
   if ( !isObject(p.rules) ) errors.push(issue("Rules"));
@@ -193,7 +226,7 @@ export function readPack(raw, { validate, validateSources=localSourceErrors }) {
     authors: Array.isArray(authors) ? authors.map(String) : [], license: typeof p.license === "string" ? p.license : "",
     contentVersion: p.contentVersion,
     requires: { ...(engineRange ? { [ENGINE_ID]: engineRange } : {}), modules },
-    sources, rules: structuredClone(rules),
+    sources, aliases, rules: structuredClone(rules),
     ...(items ? { items } : {})
   };
   return { pack, errors, ruleErrors, warnings };
@@ -250,9 +283,12 @@ export function importDecision(store, pack) {
 /* -------------------------------------------------------------------------------------------------------------------------- */
 
 /**
- * Agit-il, et sinon pourquoi ? `env` : `{ engineVersion, contentVersion, isModuleActive(id), sourcesSupported }`.
- * @returns {{active: boolean, reasons: object[], warnings: object[]}}  `reasons` : ce qui le rend inactif ; `warnings` : ce qui
- *   l'affaiblit sans l'arrêter (des sources que le moteur ne sait pas enregistrer).
+ * Agit-il, et sinon pourquoi ? `env` : `{ engineVersion, contentVersion, isModuleActive(id), sourcesSupported, aliasesSupported,
+ * builtinKeys?(id) }`.
+ * @returns {{active: boolean, reasons: object[], warnings: object[], notes: object[]}}  `reasons` : ce qui le rend inactif ;
+ *   `warnings` : ce qui l'affaiblit sans l'arrêter (des sources ou des alias que le moteur ne sait pas enregistrer) ; `notes`: what
+ *   its author should look at and the GM may know, with nothing broken — rules the engine now covers itself (`CoreCovers`), data
+ *   repairs a pack should not carry (`DataFixes`).
  */
 export function packStatus(record, env) {
   const { pack } = record;
@@ -265,7 +301,46 @@ export function packStatus(record, env) {
   const range = pack.requires?.[ENGINE_ID];
   if ( range && !satisfies(env.engineVersion, range) ) reasons.push(issue("EngineVersion", { range, version: env.engineVersion }));
   if ( Object.keys(pack.sources ?? {}).length && !env.sourcesSupported ) warnings.push(issue("SourcesUnsupported"));
-  return { active: !reasons.length, reasons, warnings };
+  if ( Object.keys(pack.aliases ?? {}).length && !env.aliasesSupported ) warnings.push(issue("AliasesUnsupported"));
+  const covered = coverage(pack.rules, env.builtinKeys);
+  const notes = [];
+  const over = covered.filter(c => c.shipped.length).map(c => c.identifier);
+  const fixes = covered.filter(c => c.fixes.length).map(c => c.identifier);
+  if ( over.length ) notes.push(issue("CoreCovers", { count: over.length, identifiers: over.join(", ") }));
+  if ( fixes.length ) notes.push(issue("DataFixes", { count: fixes.length, identifiers: fixes.join(", ") }));
+  return { active: !reasons.length, reasons, warnings, notes };
+}
+
+/** A stable text of a value, whatever the order its object keys were written in. */
+function canonical(value) {
+  if ( Array.isArray(value) ) return `[${value.map(canonical).join(",")}]`;
+  if ( isObject(value) ) return `{${Object.keys(value).sort().map(k => `${JSON.stringify(k)}:${canonical(value[k])}`).join(",")}}`;
+  return JSON.stringify(value) ?? "undefined";
+}
+
+/**
+ * Where a pack steps on what the engine ships (dnd5e-combat#243): a pack registers nothing under an identifier the engine ships
+ * rule keys for, and never carries `dataFixes` / `spellFixes`. A warning, never a refusal: the engine may have gained the rule
+ * after the pack was written.
+ * @param {Record<string, object>} rules                       The pack's rules.
+ * @param {(id: string) => (object|null)} [builtinEntry]      The entry the engine ships under an identifier (tables apart), or null.
+ * @returns {Array<{identifier: string, shipped: string[], same: string[], fixes: string[]}>}
+ *   One row per identifier with something to say. `shipped`: the rule keys the engine ships there (data repairs apart).
+ *   `same`: the pack's keys whose value is exactly the engine's — a rule the engine now covers by itself. `fixes`: the data
+ *   repair keys the pack carries.
+ */
+export function coverage(rules, builtinEntry) {
+  const out = [];
+  for ( const identifier of Object.keys(rules ?? {}).sort() ) {
+    const entry = rules[identifier];
+    if ( !isObject(entry) ) continue;
+    const engine = builtinEntry?.(identifier);
+    const shipped = isObject(engine) ? Object.keys(engine).filter(k => !DATA_ONLY_KEYS.includes(k)) : [];
+    const same = isObject(engine) ? Object.keys(entry).filter(k => (k in engine) && (canonical(entry[k]) === canonical(engine[k]))) : [];
+    const fixes = Object.keys(entry).filter(k => DATA_ONLY_KEYS.includes(k));
+    if ( shipped.length || fixes.length ) out.push({ identifier, shipped, same, fixes });
+  }
+  return out;
 }
 
 /** La source d'un pack auprès du moteur. */
@@ -275,13 +350,13 @@ export const sourceOf = id => `${SOURCE_PREFIX}${id}`;
  * Les packs à enregistrer auprès du moteur, dans l'ordre (SPEC §7) : les packs actifs par ordre alphabétique de leur id — stable d'un
  * client à l'autre —, avant les créations de l'atelier, que l'appelant enregistre ensuite. Le moteur fusionne dans l'ordre des
  * enregistrements : la dernière source l'emporte, clé par clé.
- * @returns {Array<{source: string, id: string, table: object, sources: object}>}
+ * @returns {Array<{source: string, id: string, table: object, sources: object, aliases: object}>}
  */
 export function registrationPlan(store, env) {
   return Object.values(normalizePacksStore(store).packs)
     .filter(rec => packStatus(rec, env).active)
     .sort((a, b) => a.pack.id.localeCompare(b.pack.id))
-    .map(({ pack }) => ({ source: sourceOf(pack.id), id: pack.id, table: pack.rules, sources: pack.sources ?? {} }));
+    .map(({ pack }) => ({ source: sourceOf(pack.id), id: pack.id, table: pack.rules, sources: pack.sources ?? {}, aliases: pack.aliases ?? {} }));
 }
 
 /**
@@ -297,6 +372,39 @@ export function conflicts({ plan, creations=[], creationsSource="creations", bui
   for ( const id of creations ) claim(id, creationsSource);
   return Array.from(claims, ([identifier, sources]) => ({ identifier, sources })).filter(c => c.sources.length > 1)
     .sort((a, b) => a.identifier.localeCompare(b.identifier));
+}
+
+/**
+ * Aliases that do not stand alone, in merge order (the packs of the plan; the workshop's creations register none):
+ *  - `targets`: a foreign identifier given several targets — the last pack of the plan wins;
+ *  - `shadows`: a foreign identifier some table also writes rules under — an item carrying it is read under the alias's target, so
+ *    those rules are never read for it.
+ * @param {{plan: Array<{source: string, table: object, aliases?: object}>, creations?: string[], creationsSource?: string,
+ *   builtin?: (id: string) => boolean}} args
+ * @returns {{targets: Array<{alias: string, claims: Array<{source: string, target: string}>}>,
+ *   shadows: Array<{alias: string, target: string, source: string, rules: string[]}>}}
+ */
+export function aliasConflicts({ plan, creations=[], creationsSource="creations", builtin=() => false }) {
+  const claims = new Map();
+  for ( const { source, aliases={} } of plan ) {
+    for ( const [alias, target] of Object.entries(aliases) ) {
+      if ( !claims.has(alias) ) claims.set(alias, []);
+      claims.get(alias).push({ source, target });
+    }
+  }
+  const writers = alias => [
+    ...(builtin(alias) ? ["builtin"] : []),
+    ...plan.filter(p => Object.hasOwn(p.table ?? {}, alias)).map(p => p.source),
+    ...(creations.includes(alias) ? [creationsSource] : [])
+  ];
+  const targets = [];
+  const shadows = [];
+  for ( const [alias, list] of [...claims].sort((a, b) => a[0].localeCompare(b[0])) ) {
+    if ( new Set(list.map(c => c.target)).size > 1 ) targets.push({ alias, claims: list });
+    const rules = writers(alias);
+    if ( rules.length ) for ( const { source, target } of list ) shadows.push({ alias, target, source, rules });
+  }
+  return { targets, shadows };
 }
 
 /* -------------------------------------------------------------------------------------------------------------------------- */
@@ -315,20 +423,28 @@ export function summarizeImport(raw, { engine, store, env, creations=[], builtin
   const status = packStatus({ pack, enabled: true }, env);
   // Le plan tel qu'il serait après l'import (ce pack compris, même inactif, pour dire ses conflits).
   const others = registrationPlan(withoutPack(store, pack.id), env);
-  const plan = [...others, { source: sourceOf(pack.id), id: pack.id, table: pack.rules }].sort((a, b) => a.id.localeCompare(b.id));
+  const plan = [...others, { source: sourceOf(pack.id), id: pack.id, table: pack.rules, aliases: pack.aliases }].sort((a, b) => a.id.localeCompare(b.id));
   const mine = sourceOf(pack.id);
+  const aliased = aliasConflicts({ plan, creations, builtin });
   return {
     pack, errors, ruleErrors, warnings,
     canImport: !errors.length && !Object.keys(ruleErrors).length,
     identifiers,
     ruleCount: identifiers.length,
     sourceCount: Object.keys(pack.sources).length,
+    aliasCount: Object.keys(pack.aliases).length,
+    aliases: Object.keys(pack.aliases).sort().map(alias => ({ alias, target: pack.aliases[alias] })),
     itemCount: pack.items?.documents?.length ?? 0,
     modules: pack.requires.modules.map(id => ({ id, present: env.isModuleActive(id) })),
     engine: { range: pack.requires[ENGINE_ID] ?? "", version: env.engineVersion, ok: !pack.requires[ENGINE_ID] || satisfies(env.engineVersion, pack.requires[ENGINE_ID]) },
     contentVersion: { pack: pack.contentVersion, engine: env.contentVersion, ok: pack.contentVersion === env.contentVersion },
     decision, previous, status,
-    conflicts: conflicts({ plan, creations, builtin }).filter(c => c.sources.includes(mine))
+    conflicts: conflicts({ plan, creations, builtin }).filter(c => c.sources.includes(mine)),
+    // Aliases: the same checks as identifiers — what this pack's aliases meet, and what meets this pack's rules.
+    aliasConflicts: aliased.targets.filter(t => t.claims.some(c => c.source === mine)),
+    aliasShadows: aliased.shadows.filter(s => (s.source === mine) || s.rules.includes(mine)),
+    // dnd5e-combat#243: what the engine already ships under the pack's identifiers, and data repairs a pack should not carry.
+    coverage: coverage(pack.rules, env.builtinKeys)
   };
 }
 
@@ -339,13 +455,13 @@ export function summarizeImport(raw, { engine, store, env, creations=[], builtin
 /**
  * Un pack tiré d'une table de règles (les créations de l'atelier, déjà compilées et validées) et de métadonnées.
  * @param {{id: string, title: string, version?: string, authors?: string[], license?: string, contentVersion: number,
- *   engineRange?: string, modules?: string[], sources?: object, rules: object, documents?: object[]}} meta
+ *   engineRange?: string, modules?: string[], sources?: object, aliases?: object, rules: object, documents?: object[]}} meta
  */
-export function buildPack({ id, title, version="1.0.0", authors=[], license="", contentVersion, engineRange="", modules=[], sources={}, rules, documents=[] }) {
+export function buildPack({ id, title, version="1.0.0", authors=[], license="", contentVersion, engineRange="", modules=[], sources={}, aliases={}, rules, documents=[] }) {
   return {
     format: PACK_FORMAT, formatVersion: FORMAT_VERSION, id, title, version, authors, license, contentVersion,
     requires: { ...(engineRange ? { [ENGINE_ID]: engineRange } : {}), modules },
-    sources, rules,
+    sources, aliases, rules,
     ...(documents.length ? { items: { documents } } : {})
   };
 }
@@ -353,7 +469,9 @@ export function buildPack({ id, title, version="1.0.0", authors=[], license="", 
 /** Le texte du fichier : clés des règles triées, pour qu'un export se compare d'une version à l'autre. */
 export function packToJson(pack) {
   const sorted = obj => Object.fromEntries(Object.keys(obj ?? {}).sort().map(k => [k, obj[k]]));
-  return JSON.stringify({ ...pack, sources: sorted(pack.sources), rules: sorted(pack.rules) }, null, 2);
+  const { items, ...rest } = pack;
+  return JSON.stringify({ ...rest, formatVersion: FORMAT_VERSION, sources: sorted(pack.sources), aliases: sorted(pack.aliases), rules: sorted(pack.rules),
+    ...(items ? { items } : {}) }, null, 2);
 }
 
 /** Le nom du fichier exporté : « <id>-<version>.das-pack.json ». */

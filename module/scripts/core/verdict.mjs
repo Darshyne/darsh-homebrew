@@ -10,10 +10,10 @@ export const ORIGIN_KINDS = Object.freeze(["text", "enchant", "engine", "pack", 
 export const STATUSES = Object.freeze(["rules", "data", "none"]);
 
 /** What is worth a line of its own under the status. */
-export const NOTE_CODES = Object.freeze(["NotApplied", "DataOnly", "NoIdentifier", "Redundant"]);
+export const NOTE_CODES = Object.freeze(["NotApplied", "DataOnly", "NoIdentifier", "Redundant", "Unresolved"]);
 
 /** Where the engine took the identifier from. */
-export const IDENTIFIER_FROM = Object.freeze(["scroll", "source", "item", "compendium", "name"]);
+export const IDENTIFIER_FROM = Object.freeze(["scroll", "source", "item", "compendium", "name", "alias"]);
 
 /**
  * The origin of a layer of the verdict.
@@ -32,24 +32,29 @@ export function originOf({ layer, source }, ownSource) {
 /**
  * @param {object|null} verdict     What `api.content.verdict(item)` returned.
  * @param {{ownSource: string}} context
- * @returns {null|{status: string, identifier: string|null, identifierFrom: string|null, notes: string[],
- *   origins: Array<{kind: string, id: string|null, keys: Array<{key: string, redundant: boolean}>}>,
+ * @returns {null|{status: string, identifier: string|null, identifierFrom: string|null, alias: string|null, notes: string[],
+ *   origins: Array<{kind: string, id: string|null, keys: Array<{key: string, redundant: boolean}>, unresolved: string[]}>,
+ *   unresolved: Array<{kind: string, id: string|null, key: string, selector: string}>,
  *   activities: Array<{type: string, count: number}>, effects: number}}
  */
 export function describeVerdict(verdict, { ownSource }) {
   if ( !verdict ) return null;
   const status = STATUSES.includes(verdict.status) ? verdict.status : "none";
   const origins = (verdict.layers ?? []).map(layer => ({ ...originOf(layer, ownSource),
-    keys: layer.keys.map(key => ({ key, redundant: (layer.redundant ?? []).includes(key) })) }));
+    keys: layer.keys.map(key => ({ key, redundant: (layer.redundant ?? []).includes(key) })), unresolved: [...(layer.unresolved ?? [])] }));
+  // Role selectors that found no activity or effect on this item: the rule that cited them is not applied to it.
+  const unresolved = (verdict.unresolved ?? []).map(u => ({ ...originOf(u, ownSource), key: u.key, selector: u.selector }));
   const notes = [];
   if ( (status === "rules") && !verdict.applies ) notes.push("NotApplied");
   if ( verdict.dataOnly ) notes.push("DataOnly");
   if ( !verdict.identifier ) notes.push("NoIdentifier");
   if ( origins.some(o => (o.kind !== "engine") && o.keys.some(k => k.redundant)) ) notes.push("Redundant");
+  if ( unresolved.length ) notes.push("Unresolved");
   return {
     status, identifier: verdict.identifier ?? null,
     identifierFrom: IDENTIFIER_FROM.includes(verdict.identifierFrom) ? verdict.identifierFrom : null,
-    notes, origins,
+    alias: (verdict.identifierFrom === "alias") ? (verdict.alias ?? null) : null,
+    notes, origins, unresolved,
     activities: Object.entries(verdict.data?.activities ?? {}).map(([type, count]) => ({ type, count })),
     effects: verdict.data?.effects ?? 0
   };

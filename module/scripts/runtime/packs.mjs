@@ -67,7 +67,7 @@ export function listPacks() {
     return {
       id: pack.id, title: pack.title, version: pack.version, authors: pack.authors, license: pack.license,
       enabled: rec.enabled, importedAt: rec.importedAt, ruleCount: Object.keys(pack.rules).length,
-      sourceCount: Object.keys(pack.sources ?? {}).length, itemCount: pack.itemCount ?? 0, modules: pack.requires?.modules ?? [],
+      sourceCount: Object.keys(pack.sources ?? {}).length, aliasCount: Object.keys(pack.aliases ?? {}).length, itemCount: pack.itemCount ?? 0, modules: pack.requires?.modules ?? [],
       ...packStatus(rec, env), registered: registered[`pack:${pack.id}`] ?? []
     };
   });
