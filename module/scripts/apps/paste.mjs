@@ -18,6 +18,8 @@ import { draftPanel, readingFacts, readingWarnings } from "./reading-panel.mjs";
 import { Creator } from "./creator.mjs";
 import { lookUp, withVerdicts } from "../runtime/recognize.mjs";
 import { existingBlock, bindExisting, confirmDespiteExisting } from "./existing.mjs";
+import { proposeFor } from "../runtime/icons.mjs";
+import { iconRow, bindIconRow } from "./icon-row.mjs";
 
 const { ApplicationV2 } = foundry.applications.api;
 
@@ -28,7 +30,8 @@ const configOptions = (table, current, { blank=false }={}) => `${blank ? option(
 export class PasteWindow extends ApplicationV2 {
   constructor(options={}) {
     super(options);
-    this.paste = { step: "paste", text: "", language: "auto", nature: "auto", result: null, fields: null, identifier: "", identifierTouched: false, override: false };
+    this.paste = { step: "paste", text: "", language: "auto", nature: "auto", result: null, fields: null, identifier: "", identifierTouched: false, override: false,
+      img: "", imgTouched: false };
   }
 
   static DEFAULT_OPTIONS = {
@@ -51,8 +54,21 @@ export class PasteWindow extends ApplicationV2 {
   async _renderHTML() {
     const root = document.createElement("div");
     root.className = "dhb-body";
+    if ( this.paste.step === "review" ) this.icons = await this.#icons();
     root.innerHTML = (this.paste.step === "paste") ? this.#paste() : this.#review();
     return root;
+  }
+
+  /** The icons proposed for what was read (nature, school, damage types, name); the best one is taken until the GM chooses. */
+  async #icons() {
+    const s = this.paste;
+    const f = s.fields;
+    if ( !f ) return null;
+    const n = PASTE_NATURES[f.nature] ?? {};
+    const damageTypes = [...(f.activity?.damage ?? []).map(d => d.type), ...((f.activity?.kind === "heal") ? ["healing"] : [])];
+    const proposal = await proposeFor({ type: n.type, subtype: n.subtype ?? null, school: f.school, damageTypes, name: f.name });
+    if ( !s.imgTouched ) s.img = proposal.icons[0] ?? "";
+    return proposal;
   }
 
   _replaceHTML(result, content) {
@@ -63,6 +79,7 @@ export class PasteWindow extends ApplicationV2 {
     this.element.addEventListener("change", event => this.#onChange(event));
     // "This already exists": a match becomes the model of a creation in the creator.
     bindExisting(this.element, { onModel: doc => Creator.openFromItem(doc) });
+    bindIconRow(this.element, { current: () => this.paste.img, onPick: path => { Object.assign(this.paste, { img: path, imgTouched: true }); this.render(); } });
   }
 
   /** What already exists under the name read (compendium indexes only), same item type; DAS · Core's verdict read after. */
@@ -116,6 +133,9 @@ export class PasteWindow extends ApplicationV2 {
     rows.push(this.#field("nature", select("nature", Object.keys(PASTE_NATURES).map(n => option(n, loc(`Coller.Nature.${n}`), f.nature === n)).join(""))));
     rows.push(this.#field("name", input("name", f.name)));
     rows.push(this.#field("identifier", input("identifier", s.identifier), { mark: "default" }));
+    rows.push(`<div class="dhb-field dhb-review-field"><span class="dhb-label">${escape(loc("Identite.Image"))}</span>
+      <div class="dhb-img">${s.img ? `<img src="${escape(s.img)}" alt="">` : ""}<input type="text" data-state-img value="${escape(s.img)}"></div>
+      ${iconRow(this.icons, s.img)}</div>`);
     if ( f.nature === "spell" ) {
       rows.push(this.#field("level", input("level", f.level, "number", "min=\"0\" max=\"9\" step=\"1\"")));
       rows.push(this.#field("school", select("school", configOptions(CONFIG.DND5E.spellSchools, f.school, { blank: true }))));
@@ -194,6 +214,7 @@ export class PasteWindow extends ApplicationV2 {
     const el = event.target;
     const s = this.paste;
     if ( el.dataset.state ) { s[el.dataset.state] = el.value; return; }
+    if ( el.hasAttribute("data-state-img") ) { Object.assign(s, { img: el.value.trim(), imgTouched: true }); return this.render(); }
     const path = el.dataset.field;
     if ( !path || !s.fields ) return;
     const value = (el.type === "checkbox") ? el.checked : ((el.type === "number") ? ((el.value === "") ? null : Number(el.value)) : el.value);
@@ -239,7 +260,7 @@ export class PasteWindow extends ApplicationV2 {
     target.disabled = true;
     let item;
     try {
-      item = await createFromText({ reading: s.result.reading, fields: s.fields, identifier: s.identifier, override: s.override });
+      item = await createFromText({ reading: s.result.reading, fields: s.fields, identifier: s.identifier, override: s.override, img: s.img });
     } catch(err) {
       target.disabled = false;
       return ui.notifications.error(err.message);

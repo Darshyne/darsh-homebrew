@@ -258,3 +258,13 @@ span.dhb-mark-guess { color: var(--das-warn, var(--color-level-warning, #c90)); 
 .dhb-existing-none { color: var(--das-muted); }
 .dhb-existing-buttons { display: flex; gap: 4px; flex: none; }
 .dhb-existing-buttons button { width: auto; height: 26px; min-height: 0; padding: 0 8px; font-size: var(--font-size-12); text-transform: none; letter-spacing: normal; }
+
+/* Proposed icons (apps/icon-row.mjs): under the image field of the creator's identity step and of the paste review. */
+.dhb-icon-row { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; margin-top: 4px; }
+.dhb-icon-label { flex: 0 0 100%; }
+.dhb-icon-choice { flex: none; width: 40px; height: 40px; min-height: 0; padding: 2px; border-radius: 6px; border: 1px solid var(--das-line);
+  background: var(--das-surface-2); box-shadow: none; cursor: var(--cursor-pointer, pointer); }
+.dhb-icon-choice img { width: 100%; height: 100%; object-fit: cover; border: none; border-radius: 4px; }
+.dhb-icon-choice:hover { border-color: var(--das-accent); box-shadow: 0 0 6px var(--das-shadow); }
+.dhb-icon-choice.active { border: 2px solid var(--das-accent); box-shadow: 0 0 0 2px var(--das-accent-soft); }
+.dhb-icon-more { flex: none; width: auto; height: 40px; min-height: 0; padding: 0 10px; text-transform: none; letter-spacing: normal; font-size: var(--font-size-12); }

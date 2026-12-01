@@ -506,5 +506,7 @@
   "DHB.Existant.Statut.rules": "Automatisé par DAS · Core",
   "DHB.Existant.Statut.data": "Ses données seules",
   "DHB.Existant.Statut.none": "Rien à automatiser",
-  "DHB.Existant.Statut.unknown": "Non lu"
+  "DHB.Existant.Statut.unknown": "Non lu",
+  "DHB.Icones.Titre": "Icônes proposées — un clic en choisit une",
+  "DHB.Icones.Plus": "Plus…"
 }

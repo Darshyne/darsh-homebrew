@@ -18,6 +18,7 @@ import { PasteWindow } from "./apps/paste.mjs";
 import { LibraryWindow } from "./apps/library.mjs";
 import * as library from "./runtime/library.mjs";
 import * as recognize from "./runtime/recognize.mjs";
+import * as icons from "./runtime/icons.mjs";
 import * as reader from "./runtime/reader.mjs";
 import * as packs from "./runtime/packs.mjs";
 import * as engine from "./adapter/engine.mjs";
@@ -286,6 +287,17 @@ Hooks.once("ready", () => {
         await new Promise(resolve => setTimeout(resolve, 400));
         return { id: app.id, existing: (app.existing ?? []).map(h => ({ uuid: h.uuid, name: h.name, rank: h.rank, status: h.status ?? null })),
           texte: app.element?.innerText ?? null };
+      },
+      // --- Icons for created objects ----------------------------------------------------------------------------------------------
+      /**
+       * The icons proposed for an object (`type`, `subtype`, `baseItem`, `school`, `damageTypes`, `name`; `model`: a model's
+       * image), the folder "More…" opens, and how long it took (ms). `uuid`: the facts of that item instead.
+       */
+      icones: async ({ uuid=null, model=null, ...facts }={}) => {
+        const t = performance.now();
+        const item = uuid ? await fromUuid(uuid) : null;
+        const result = await icons.proposeFor(item ? icons.factsOfItem(item) : facts, { model: model ?? item?.img ?? null });
+        return { ...result, ms: Math.round(performance.now() - t) };
       },
       /** Duplicates a creation as the library's button does: `{ identifier, uuid }` of the copy. */
       dupliquer: ({ identifier }) => library.duplicateCreation(identifier),
