@@ -20,7 +20,6 @@ import * as packs from "./runtime/packs.mjs";
 import * as engine from "./adapter/engine.mjs";
 import * as workshop from "./runtime/workshop.mjs";
 
-const creationIdOf = reader.creationIdOf;
 
 Hooks.once("init", () => {
   registerSettings(() => refresh());
@@ -262,7 +261,7 @@ Hooks.on("getHeaderControlsItemSheet5e", (app, controls) => {
   // What DAS reads for this item, whatever it is (engine with `api.content.verdict`).
   if ( engine.verdictSupported() ) controls.push({ icon: "fa-solid fa-magnifying-glass", label: loc("Verdict.Bouton"), action: "dhbVerdict",
     onClick: () => VerdictWindow.open(app.document) });
-  const identifier = creationIdOf(app.document);
+  const identifier = reader.creationIdOf(app.document);
   if ( !identifier ) return;
   controls.push({ icon: "fa-solid fa-flask", label: loc("Fiche.Automatisation"), action: "dhbAutomation",
     onClick: () => Creator.open(identifier) });

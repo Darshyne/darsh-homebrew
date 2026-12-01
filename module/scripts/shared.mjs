@@ -25,3 +25,9 @@ export function setting(key) {
 }
 
 export const escape = s => foundry.utils.escapeHTML(String(s ?? ""));
+
+/** An `<option>` of a `<select>`, escaped. */
+export const option = (value, label, selected) => `<option value="${escape(value)}" ${selected ? "selected" : ""}>${escape(label)}</option>`;
+
+/** The localized label of a CONFIG entry: a key, or an object with `label` or `name`. */
+export const labelOf = entry => game.i18n.localize((typeof entry === "string") ? entry : (entry?.label ?? entry?.name ?? ""));

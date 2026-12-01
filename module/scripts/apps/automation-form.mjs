@@ -5,12 +5,10 @@
  *
  * Chaque saisie porte des `data-*` qui disent où ranger sa valeur ; `readInput` les relit (creator.mjs).
  */
-import { loc, engineLoc, escape } from "../shared.mjs";
+import { loc, engineLoc, escape, option, labelOf } from "../shared.mjs";
 import { fieldVisible, searchKey, searchWords, matchesSearch } from "../core/creations.mjs";
 
-const option = (value, label, selected) => `<option value="${escape(value)}" ${selected ? "selected" : ""}>${escape(label)}</option>`;
 const valueLabel = v => engineLoc(`Recette.Valeur.${v}`);
-const labelOf = entry => game.i18n.localize(entry?.label ?? entry?.name ?? "");
 
 /** Les choix d'un genre qui vient de dnd5e ou du cœur : `[[valeur, libellé]]`. */
 function configChoices(kind, { factOptions }={}) {

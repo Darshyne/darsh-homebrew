@@ -8,7 +8,7 @@
  */
 import { draftFrom, recipesOf, sourceOf } from "../core/draft.mjs";
 import { sourceChanged, suggestIdentifier } from "../core/creations.mjs";
-import { fieldsFrom, itemDataFrom, descriptionOf, markedText, PASTE_NATURES } from "../core/import.mjs";
+import { fieldsFrom, itemDataFrom, descriptionOf, markedText, PASTE_NATURES, PASTE_NATURE_KEYS } from "../core/import.mjs";
 import { readStore, creationOf } from "../adapter/store.mjs";
 import * as engine from "../adapter/engine.mjs";
 import { createCreation, saveAutomation } from "./workshop.mjs";
@@ -22,7 +22,7 @@ export function creationIdOf(item) {
 /**
  * The draft of an item's text, read now.
  * @param {Item} item
- * @returns {{draft: object, status: string, source: string, verdict: object|null}|null}  null when the engine cannot read.
+ * @returns {{draft: object, status: string, source: string}|null}  null when the engine cannot read.
  *   `status`: the engine's derived reading ("automated", "partial", "notAutomated", "nothingRead"); `source`: which text was
  *   read ("original": the untranslated text a translation module kept; "description").
  */
@@ -31,7 +31,7 @@ export function draftOfItem(item) {
   const result = engine.readingOf(item, { language: game.i18n.lang });
   if ( !result?.reading ) return null;
   return { draft: draftFrom(result.reading, { catalogue: engine.recipes()?.list ?? {} }), status: result.view?.status ?? "nothingRead",
-    source: result.source ?? "description", verdict: result.verdict ?? null };
+    source: result.source ?? "description" };
 }
 
 /**
@@ -80,7 +80,7 @@ export async function createFromText({ reading, fields, identifier=null, img="",
   const body = String(reading?.text ?? "").slice(reading?.body?.start ?? 0);
   const data = itemDataFrom(fields, { description: descriptionOf(body), randomId: () => foundry.utils.randomID(), statusName });
   const type = data.type;
-  const nature = Object.keys(PASTE_NATURES).find(n => PASTE_NATURES[n].type === type) ?? "feat";
+  const nature = PASTE_NATURE_KEYS.find(n => PASTE_NATURES[n].type === type) ?? "feat";
   const artwork = img || (Item.implementation.getDefaultArtwork?.({ type })?.img ?? "");
   return createCreation({ data, nature, name: data.name, img: artwork, identifier: identifier ?? suggestIdentifier(data.name), override, base: null });
 }

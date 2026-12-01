@@ -45,7 +45,7 @@ export default {
     const detail = await hb("verdictFenetre", { uuid, itemId: shipped.id });
     ctx.expect(detail.texte.includes(shipped.name) && detail.texte.includes(shipped.verdict.identifier), `item view: ${shipped.name}, its identifier`);
     ctx.expect(shipped.verdict.layers.flatMap(l => l.keys).every(k => detail.texte.includes(k)), `its keys are shown (${shipped.verdict.keys.join(", ")})`);
-    ctx.expect(/DAS · Core/.test(detail.texte) === shipped.verdict.layers.some(l => l.layer === "shipped"), "DAS · Core named as origin when it ships the rule");
+    ctx.expect(/^DAS · Core$/m.test(detail.texte) === shipped.verdict.layers.some(l => l.layer === "shipped"), "DAS · Core named as origin when it ships the rule");
     ctx.expect(/tested|testée/.test(detail.texte), "the caveat: declared, not tested");
 
     // --- A pack names itself -----------------------------------------------------------------------------------------
