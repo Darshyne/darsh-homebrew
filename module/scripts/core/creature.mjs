@@ -46,6 +46,9 @@ const mod = score => Math.floor((Number(score) - 10) / 2);
 const CR_PB = cr => (cr >= 29 ? 9 : cr >= 25 ? 8 : cr >= 21 ? 7 : cr >= 17 ? 6 : cr >= 13 ? 5 : cr >= 9 ? 4 : cr >= 5 ? 3 : 2);
 const markOf = f => (!f ? "default" : (f.confidence === "exact" ? "read" : "guess"));
 
+/** An entry's name with what its parentheses say beyond usage ("Bite (Bear or Hybrid Form Only)"); a recharge or a count is data. */
+const fullName = entry => (entry.usage?.note ? `${entry.name} (${entry.usage.note})` : entry.name);
+
 /** The identifier of each entry: `<creature>-<entry>`, a second "Bite" of the same creature becoming `…-bite-2`. */
 export function featureIdentifiers(creature, names) {
   const seen = new Map();
@@ -101,7 +104,7 @@ export function featureFrom(entry, { scores={}, pb=2, identifier, renamed=false,
   const activation = { type: ACTIVATION[entry.section] ?? "action", value: (entry.section === "legendary") ? (entry.usage?.cost ?? 1) : null,
     condition: entry.trigger ?? "" };
   const usage = entry.usage ?? {};
-  const base = { name: entry.name, identifier, section: entry.section, text, include: true, activation, usage, notes, damage: parts };
+  const base = { name: fullName(entry), identifier, section: entry.section, text, include: true, activation, usage, notes, damage: parts };
   const status = statusOf(text);
   const save = entry.save ? { ability: entry.save.ability, dc: entry.save.dc ?? null } : null;
 
@@ -185,7 +188,7 @@ export function creatureFieldsFrom(reading) {
   for ( const key of ["name", "size", "type", "alignment", "ac", "hp", "initiative", "speed", "abilities", "skills", "senses", "languages", "cr", "pb",
     "resistances", "immunities", "vulnerabilities", "conditionImmunities", "legendaryActions", "legendaryResistances"] ) marks[key] = markOf(h[key]);
   marks.saves = (h.saves || h.abilities?.value?.str?.save !== undefined) ? "read" : "default";
-  const ids = featureIdentifiers(identifier, (reading?.entries ?? []).map(e => e.name));
+  const ids = featureIdentifiers(identifier, (reading?.entries ?? []).map(fullName));
   fields.features = (reading?.entries ?? []).map((entry, i) => featureFrom(entry, { scores, pb, identifier: ids[i].identifier, renamed: ids[i].renamed,
     language: fields.language }));
   if ( reading?.warnings?.some(w => w.code === "metresConverted") ) notes.push("metres");

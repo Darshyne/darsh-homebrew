@@ -154,8 +154,8 @@ export function render(a) {
     const act = Object.values(i.system.activities ?? {})[0];
     const section = act ? (SECTION[act.activation?.type] ?? "traits") : "traits";
     const uses = i.system.uses?.recovery?.[0];
-    const note = (uses?.period === "recharge") ? ` (Recharge ${uses.formula}–6)` : ((uses?.period === "day" && i.system.uses.max) ? ` (${i.system.uses.max}/Day)` : "");
-    const atk = (i.type === "weapon") ? attackLine(i, a) : null;
+    const note = (uses?.period === "recharge") ? ` (Recharge ${uses.formula || 6}–6)` : ((uses?.period === "day" && i.system.uses.max) ? ` (${i.system.uses.max}/Day)` : "");
+    const atk = Object.values(i.system.activities ?? {}).some(x => x.type === "attack") ? attackLine(i, a) : null;
     const rest = plainOf(i.system.description?.value ?? "", i, a).replace(/^\.\s*\.?\s*/, "").replace(/^\s*Melee[^.]*\.\s*/, "");
     const body = atk ? `${atk} ${rest.replace(/^[^A-Za-z]*\.?\s*/, "")}`.trim() : rest;
     if ( !body ) continue;
@@ -207,7 +207,8 @@ for ( const a of npcs ) {
     const built = featureItemFrom(feature, { randomId });
     const want = kindOf(item);
     const got = kindOf(built);
-    if ( (want === got) || (want === "cast" && got !== "attack") ) totals.activityRight++;
+    // A trait with no roll: an empty utility activity or none at all is the same for the table.
+    if ( (want === got) || (want === "cast" && got !== "attack") || (["none", "utility"].includes(want) && ["none", "utility"].includes(got)) ) totals.activityRight++;
     else totals.failures.push(`${a.name}: "${item.name}" ${got} instead of ${want}`);
     const activities = Object.values(built.system.activities).map(x => ({ id: x._id, type: x.type, activation: x.activation, effects: (x.effects ?? []).map(e => e._id), onSave: x.damage?.onSave ?? null }));
     const r = readsText({ html: built.system.description.value, identifier: feature.identifier, name: feature.name, activities,
@@ -225,7 +226,7 @@ const report = [
   `- Header exact (name, size, type, AC, HP, CR, six abilities, walking speed): ${pct(totals.headerExact, totals.creatures)}`,
   ...FIELDS.map(k => `  - ${k}: ${pct(totals.fields[k], totals.creatures)}`),
   `- Features (weapons and feats): ${totals.features}; found by name: ${pct(totals.found, totals.features)}`,
-  `- Right activity (attack / save / utility / none; a spellcasting cast counts as right when not an attack): ${pct(totals.activityRight, totals.found)}`,
+  `- Right activity (attack / save / roll-less; a spellcasting cast counts as right when not an attack): ${pct(totals.activityRight, totals.found)}`,
   `- Read by DAS · Core in play: ${pct(totals.engine, totals.found)} (text layer ${totals.layer}, in its code ${totals.handled})`, "",
   "## What went wrong (names only)", "", ...totals.failures.slice(0, 400).map(f => `- ${f}`)
 ].join("\n");
