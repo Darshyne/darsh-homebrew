@@ -477,7 +477,7 @@
   "DHB.Bibliotheque.PaquetSansObjet": "This pack brings no object: its rules automate objects from elsewhere (identifiers, documents of other modules).",
   "DHB.Bibliotheque.Action.Automatisation": "Open the automation",
   "DHB.Bibliotheque.Action.Fiche": "Open the sheet",
-  "DHB.Bibliotheque.Action.Verdict": "DAS verdict",
+  "DHB.Bibliotheque.Action.Verdict": "Homebrew: see what DAS does with it",
   "DHB.Bibliotheque.Action.Dupliquer": "Duplicate",
   "DHB.Bibliotheque.Action.Exporter": "Export as a pack",
   "DHB.Bibliotheque.Action.ExporterPaquet": "Export its pack",

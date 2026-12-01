@@ -477,7 +477,7 @@
   "DHB.Bibliotheque.PaquetSansObjet": "Ce pack n'apporte aucun objet : ses règles automatisent des objets venus d'ailleurs (identifiants, documents d'autres modules).",
   "DHB.Bibliotheque.Action.Automatisation": "Ouvrir l'automatisation",
   "DHB.Bibliotheque.Action.Fiche": "Ouvrir la fiche",
-  "DHB.Bibliotheque.Action.Verdict": "Verdict DAS",
+  "DHB.Bibliotheque.Action.Verdict": "Homebrew : ce que DAS en fait",
   "DHB.Bibliotheque.Action.Dupliquer": "Dupliquer",
   "DHB.Bibliotheque.Action.Exporter": "Exporter en pack",
   "DHB.Bibliotheque.Action.ExporterPaquet": "Exporter son pack",
