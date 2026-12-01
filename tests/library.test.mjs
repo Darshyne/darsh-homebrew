@@ -1,5 +1,6 @@
 import { describe, it, expect } from "vitest";
 import {
+  creatureRow,
   LIBRARY_KINDS, LIBRARY_STATES, normalizePrefs, kindOf, worstState, creationState, packItemState, creationRow, packItemRow,
   actorRow, countCopies, filterRows, rowMatches, sortRows, groupRows, groupKey, countRows, copyIdentifier
 } from "../module/scripts/core/library.mjs";
@@ -151,5 +152,21 @@ describe("library: search, filters, order, groups", () => {
     const t = performance.now();
     groupRows(sortRows(filterRows(many, { query: "objet 9" }), "name"), "kind");
     expect(performance.now() - t).toBeLessThan(100);
+  });
+});
+
+describe("creatureRow", () => {
+  it("a creature is an Actor row of origin creation, kind creature, with its automated features", () => {
+    const row = creatureRow({ identifier: "bog-hound", creature: { uuid: "Compendium.world.c.Actor.abc", name: "Bog Hound" },
+      entry: { name: "Bog Hound", img: "x.webp", type: "npc" }, exists: true, features: ["Bite", "Retaliation"], automated: ["Retaliation"] });
+    expect(row).toMatchObject({ key: "creature:bog-hound", document: "Actor", kind: "creature", origin: "creation", creature: true,
+      state: "valid", automations: 1, count: 2 });
+    expect(rowMatches(row, { words: searchWords("bite") })).toBe(true);
+  });
+  it("gone, unknown, or without any automation", () => {
+    const base = { identifier: "x", creature: { name: "X" }, features: ["A"] };
+    expect(creatureRow({ ...base, exists: false }).state).toBe("orphan");
+    expect(creatureRow({ ...base, exists: null }).state).toBe("unknown");
+    expect(creatureRow({ ...base, exists: true }).state).toBe("empty");
   });
 });

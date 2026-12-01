@@ -9,8 +9,9 @@
  */
 import { MODULE_ID, loc, engineLoc } from "../shared.mjs";
 import { compileTable, suggestIdentifier } from "../core/creations.mjs";
-import { creationRow, packItemRow, actorRow, countCopies, copyIdentifier, kindOf } from "../core/library.mjs";
-import { readStore, readPacks, creationOf } from "../adapter/store.mjs";
+import { creationRow, packItemRow, actorRow, creatureRow, countCopies, copyIdentifier, kindOf } from "../core/library.mjs";
+import { readStore, readPacks, creationOf, readCreatures } from "../adapter/store.mjs";
+import { creaturesPack } from "../adapter/creatures-pack.mjs";
 import { homebrewPack, itemExists } from "../adapter/compendium.mjs";
 import { createCreation, saveAutomation, identityProblems } from "./workshop.mjs";
 import { listPacks, exportCreations, exportImportedPack } from "./packs.mjs";
@@ -78,6 +79,17 @@ export async function collectLibrary({ textChanged={} }={}) {
       labels: [kindLabel(kindOf({ document: "Item", type: e.type }))] });
     rows.push(row);
     if ( identifier && !rowOfIdentifier[identifier] ) rowOfIdentifier[identifier] = row;
+  }
+  // The creatures created from a stat block (their compendium's index: name, image, existence).
+  const cPack = creaturesPack();
+  const cIndex = cPack ? await cPack.getIndex({ fields: ["img", "type", "_stats.modifiedTime"] }) : null;
+  for ( const [identifier, creature] of Object.entries(readCreatures().entries ?? {}) ) {
+    const id = foundry.utils.parseUuid(creature.uuid ?? "")?.id ?? null;
+    const entry = (cIndex && id) ? cIndex.get(id) ?? null : null;
+    const features = Object.entries(creature.features ?? {});
+    rows.push(creatureRow({ identifier, creature, entry, exists: cIndex ? !!entry : null,
+      features: features.map(([, f]) => f.name), automated: features.filter(([fid]) => store.entries[fid]).map(([, f]) => f.name),
+      labels: [kindLabel("creature")] }));
   }
   for ( const [actorUuid, identifiers] of Object.entries(byActor) ) {
     const actor = fromUuidSync(actorUuid);

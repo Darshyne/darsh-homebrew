@@ -5,8 +5,8 @@
  *
  * A row never assumes an Item: `document` says which Foundry document it stands for ("Item" or "Actor"), `kind` how the GM sorts
  * it. Today the rows are the creations, the items imported packs brought, and the actors of the world that carry a managed
- * item; a creature created by the workshop (once the stat-block import exists) is an Actor row of origin "creation", kind
- * "creature" — nothing else has to change.
+ * item, and the creatures created from a stat block: an Actor row of origin "creation", kind
+ * "creature" (`creatureRow`).
  */
 import { searchKey, searchWords, matchesSearch } from "./creations.mjs";
 
@@ -175,6 +175,32 @@ export function actorRow({ actor, carried, states, names=[], labels=[] }) {
     updated: actor.updated ?? null, hasSource: false
   };
   row.search = searchOf(row, [...names, ...labels]);
+  return row;
+}
+
+/**
+ * The row of a creature the workshop created from a stat block: an Actor of origin "creation", kind "creature". Its automations
+ * are its features' (each one is a creation of its own, listed too).
+ * @param {object} args
+ * @param {string} args.identifier
+ * @param {{uuid?: string, name?: string}} args.creature  the stored creature
+ * @param {{name?: string, img?: string, type?: string, _stats?: object}|null} [args.entry]  its actor's index entry
+ * @param {boolean|null} args.exists    its actor exists (true), is gone (false), cannot be told (null: compendium missing)
+ * @param {string[]} [args.features]    its features' names
+ * @param {string[]} [args.automated]   the names of its features that have an automation
+ * @param {string[]} [args.labels]
+ */
+export function creatureRow({ identifier, creature, entry=null, exists, features=[], automated=[], labels=[] }) {
+  const row = {
+    key: `creature:${identifier}`, document: "Actor", uuid: creature?.uuid ?? null,
+    name: entry?.name ?? creature?.name ?? identifier, img: entry?.img ?? null, type: entry?.type ?? "npc", subtype: null,
+    kind: "creature", identifier, origin: "creation", originId: null,
+    state: (exists === false) ? "orphan" : (exists === null) ? "unknown" : automated.length ? "valid" : "empty",
+    errors: [], recipes: [...automated], automations: automated.length,
+    copies: { items: 0, actors: 0 }, count: features.length, creature: true,
+    updated: entry?._stats?.modifiedTime ?? null, hasSource: true
+  };
+  row.search = searchOf(row, [...features, ...labels]);
   return row;
 }
 

@@ -18,6 +18,7 @@ import { download } from "../runtime/packs.mjs";
 import { creationOf, LIBRARY_SETTING } from "../adapter/store.mjs";
 import * as engine from "../adapter/engine.mjs";
 import { Creator } from "./creator.mjs";
+import { CreatureReview } from "./creature-review.mjs";
 import { PacksManager } from "./packs.mjs";
 import { PasteWindow } from "./paste.mjs";
 import { VerdictWindow } from "./verdict.mjs";
@@ -289,6 +290,13 @@ export class LibraryWindow extends ApplicationV2 {
       aria-label="${escape(loc(key))}"><i class="fa-solid ${icon}" inert></i></button>`;
     const live = r.state !== "orphan";
     const out = [];
+    // A creature: its features and their automations (the creature window), its sheet, the Homebrew view of its items.
+    if ( r.creature ) {
+      out.push(btn("automation", "fa-flask", "Bibliotheque.Action.Automatisation"));
+      if ( live && r.uuid ) out.push(btn("sheet", "fa-file-lines", "Bibliotheque.Action.Fiche"));
+      if ( live && r.uuid && engine.verdictSupported() ) out.push(btn("verdict", "fa-magnifying-glass", "Bibliotheque.Action.Verdict"));
+      return out.join("");
+    }
     if ( r.origin === "creation" ) out.push(btn("automation", "fa-flask", "Bibliotheque.Action.Automatisation"));
     if ( live && r.uuid ) out.push(btn("sheet", "fa-file-lines", "Bibliotheque.Action.Fiche"));
     if ( live && r.uuid && engine.verdictSupported() ) out.push(btn("verdict", "fa-magnifying-glass", "Bibliotheque.Action.Verdict"));
@@ -406,12 +414,14 @@ export class LibraryWindow extends ApplicationV2 {
   static #onOpenRow(event, target) {
     const row = this.rowOf(target);
     if ( !row ) return;
+    if ( row.creature ) return CreatureReview.manage(row.identifier);
     if ( row.origin === "creation" ) return Creator.open(row.identifier);
     return LibraryWindow.#openSheet(row);
   }
 
   static #onAutomation(event, target) {
     const row = this.rowOf(target);
+    if ( row?.creature ) return CreatureReview.manage(row.identifier);
     if ( row?.identifier ) Creator.open(row.identifier);
   }
 
