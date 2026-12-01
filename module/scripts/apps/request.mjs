@@ -6,7 +6,7 @@
  */
 import { MODULE_ID, loc, escape } from "../shared.mjs";
 import { requestOffer } from "../core/request.mjs";
-import { requestFor, findExisting, uncoveredOf } from "../runtime/request.mjs";
+import { requestFor, findExisting, readingForRequest } from "../runtime/request.mjs";
 import { verdictOf } from "../adapter/engine.mjs";
 import { describeVerdict } from "../core/verdict.mjs";
 
@@ -27,7 +27,8 @@ function stateOf(app, item) {
 /** The block under the item's verdict: the offer, or the preview and what the search found. */
 export function requestBlock(app, item) {
   const verdict = verdictOf(item);
-  const offer = requestOffer(describeVerdict(verdict, { ownSource: MODULE_ID }), uncoveredOf(verdict));
+  // The reading of the text, only if the GM asked for it in this window ("Read the text", lot 4): never read here.
+  const offer = requestOffer(describeVerdict(verdict, { ownSource: MODULE_ID }), readingForRequest(app.readings?.get(item.uuid)));
   if ( !offer ) return "";
   const state = stateOf(app, item);
   const discord = `<a class="dhb-request-discord" href="${DISCORD_URL}" target="_blank" rel="noopener noreferrer">
@@ -71,7 +72,7 @@ export const REQUEST_ACTIONS = Object.freeze({
     const item = this.requestItem();
     if ( !item ) return;
     const state = stateOf(this, item);
-    state.request = requestFor(item, { kind: target.dataset.kind });
+    state.request = requestFor(item, { kind: target.dataset.kind, read: this.readings?.get(item.uuid) ?? null });
     state.check = null;
     await this.render();
     state.check = await findExisting(state.request);

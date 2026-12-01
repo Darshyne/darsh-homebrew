@@ -9,16 +9,17 @@ import { searchIssues } from "../adapter/github.mjs";
 import { readStore } from "../adapter/store.mjs";
 import { describeVerdict } from "../core/verdict.mjs";
 import { buildRequest, importerOf, existingIssue } from "../core/request.mjs";
+import { requestOf } from "../core/draft.mjs";
 import { listPacks } from "./packs.mjs";
 
 const CONTEXT = Object.freeze({ ownSource: MODULE_ID });
 
 /**
- * The mechanics the item's text asks for and no rule covers — Homebrew ++ lot 4 puts them on the verdict as `uncovered`
- * (strings or `{ label }`). Absent: an empty list.
+ * What a reading the GM asked for (runtime/reader.mjs `draftOfItem`) gives the request: mechanic codes and engine keys, never the
+ * text (core/draft.mjs `requestOf`). No reading: null — the request never reads the text by itself.
  */
-export function uncoveredOf(verdict) {
-  return Array.isArray(verdict?.uncovered) ? verdict.uncovered : [];
+export function readingForRequest(read) {
+  return read?.draft ? requestOf(read.draft) : null;
 }
 
 /** Package versions, nothing else. */
@@ -30,10 +31,10 @@ function versions() {
 /**
  * The issue for an item.
  * @param {Item} item
- * @param {{kind?: "request"|"problem"}} [options]
+ * @param {{kind?: "request"|"problem", read?: object|null}} [options]  `read`: the reading of the item's text, if the GM asked for one.
  * @returns {ReturnType<typeof buildRequest>|null}  null when the engine gives no verdict.
  */
-export function requestFor(item, { kind }={}) {
+export function requestFor(item, { kind, read=null }={}) {
   const verdict = engine.verdictOf(item);
   const view = describeVerdict(verdict, CONTEXT);
   if ( !view ) return null;
@@ -48,7 +49,7 @@ export function requestFor(item, { kind }={}) {
     creation: (view.identifier && readStore().entries[view.identifier]) ? view.identifier : null,
     pack: packId ? { id: packId, title: packs.find(p => p.id === packId)?.title ?? packId } : null
   };
-  return buildRequest({ kind, item, view, homebrew, titles, versions: versions(), uncovered: uncoveredOf(verdict),
+  return buildRequest({ kind, item, view, homebrew, titles, versions: versions(), reading: readingForRequest(read),
     importer: importerOf(item.flags, id => game.modules.get(id) ?? null) });
 }
 

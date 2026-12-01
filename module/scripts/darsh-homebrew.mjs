@@ -163,22 +163,24 @@ Hooks.once("ready", () => {
       },
       /**
        * The "request this automation" issue for an item (uuid of an item, or of an actor with `itemId`), as the button builds
-       * it: title, body, URLs, search. No network.
+       * it: title, body, URLs, search. No network. `lire`: the GM had the text read first (lot 4), as with "Read the text".
        */
-      demande: async ({ uuid, itemId=null, kind }) => {
+      demande: async ({ uuid, itemId=null, kind, lire=false }) => {
         const doc = await fromUuid(uuid);
         const item = itemId ? doc?.items?.get(itemId) : doc;
-        return item ? requestFor(item, { kind }) : null;
+        return item ? requestFor(item, { kind, read: lire ? reader.draftOfItem(item) : null }) : null;
       },
       /**
        * Opens the verdict window on an item and clicks "Request…" (or "Report a problem"), with GitHub's search replaced by
        * `reponse` (the JSON GitHub would answer; `"error"`: the search fails) — never the network. Returns the window's text.
        */
-      demandeFenetre: async ({ uuid, itemId=null, kind=null, reponse={ items: [] } }) => {
+      demandeFenetre: async ({ uuid, itemId=null, kind=null, reponse={ items: [] }, lire=false }) => {
         const app = await VerdictWindow.open(await fromUuid(uuid));
         if ( !app ) return null;
         if ( itemId ) app.itemId = itemId;
         app.dhbRequest = null;
+        const shown = app.requestItem();
+        if ( lire && shown ) app.readings.set(shown.uuid, reader.draftOfItem(shown));
         await app.render();
         const offer = app.element?.querySelector("[data-action=requestPreview]")?.dataset.kind ?? null;
         if ( !offer ) return { offer, texte: app.element?.innerText ?? null };

@@ -104,6 +104,8 @@ const STATUS_TEXT = {
   none: "nothing — no rule and no activity"
 };
 
+const GAP_TEXT = { engineOnly: "the engine has a key for it, no recipe writes it", noBrick: "nothing does it yet" };
+
 const IDENTIFIER_TEXT = {
   scroll: "the spell of the scroll", source: "recognized by its source document", item: "written on the item",
   compendium: "from its compendium source", name: "derived from its name", alias: "through an alias"
@@ -136,12 +138,14 @@ function originText({ kind, id }, titles) {
  * @param {{packs?: Record<string, string>, modules?: Record<string, string>}} [input.titles]  Titles of the packs and modules the
  *   verdict names.
  * @param {Record<string, string>} input.versions  `{ core, homebrew, dnd5e, foundry }`.
- * @param {Array<string|{label: string}>} [input.uncovered]  Mechanics the item's text asks for and no rule covers (lot 4).
+ * @param {{missing?: Array<{gap: string, kind: string, key: string|null}>, unread?: number}|null} [input.reading]  What the item's
+ *   text asks for that no recipe writes — core/draft.mjs `requestOf` of a reading the GM asked for (lot 4): mechanic codes and engine
+ *   keys only, never a word of the text. Absent: the text was not read.
  * @param {number} [input.limit]  Longest URL (default `URL_LIMIT`).
  * @returns {{kind: string, title: string, body: string, url: string, formUrl: string, truncated: boolean,
  *   identifier: string|null, search: {query: string, url: string}|null, fields: Record<string, string>}}
  */
-export function buildRequest({ kind, item, view, importer=null, homebrew={}, titles={}, versions={}, uncovered=[], limit=URL_LIMIT }) {
+export function buildRequest({ kind, item, view, importer=null, homebrew={}, titles={}, versions={}, reading=null, limit=URL_LIMIT }) {
   const facts = itemFacts(item);
   const status = view?.status ?? "none";
   kind = REQUEST_KINDS.includes(kind) ? kind : (status === "rules" ? "problem" : "request");
@@ -150,8 +154,10 @@ export function buildRequest({ kind, item, view, importer=null, homebrew={}, tit
   const title = `${kind === "problem" ? "Automation problem" : "Automation request"}: ${label}`;
 
   const ruleLines = (view?.origins ?? []).map(o => `- ${originText(o, titles)}: ${o.keys.map(k => code(k.key)).join(", ") || "—"}`);
-  const mechanics = (Array.isArray(uncovered) ? uncovered : [])
-    .map(m => clip(typeof m === "string" ? m : m?.label, MAX_LINE)).filter(Boolean).map(m => `- ${m}`);
+  const mechanics = (Array.isArray(reading?.missing) ? reading.missing : []).filter(m => m?.kind).map(m => `- ${clip(m.kind, 60)}${
+    m.key ? ` (engine key ${code(clip(m.key, 60))})` : ""} — ${GAP_TEXT[m.gap] ?? clip(m.gap, 40)}`);
+  const unread = Number.isInteger(reading?.unread) && (reading.unread > 0) ? reading.unread : 0;
+  const unresolved = (view?.unresolved ?? []).map(u => `- ${code(u.key)}: the selector ${code(u.selector)} found nothing on the item (${originText(u, titles)})`);
   const activities = (view?.activities ?? []).map(a => `${a.type} × ${a.count}`).join(", ") || "none";
 
   const origin = [];
@@ -164,7 +170,9 @@ export function buildRequest({ kind, item, view, importer=null, homebrew={}, tit
   const fields = {
     item: `${facts.name || "?"} (${facts.type || "?"})`,
     identifier: identifier
-      ? `${identifier}${view?.identifierFrom ? ` (${IDENTIFIER_TEXT[view.identifierFrom] ?? view.identifierFrom})` : ""}`
+      ? `${identifier}${(view?.identifierFrom === "alias") && view.alias
+        ? ` (through an alias: the item's own identifier is ${code(clip(view.alias, 80))})`
+        : view?.identifierFrom ? ` (${IDENTIFIER_TEXT[view.identifierFrom] ?? view.identifierFrom})` : ""}`
       : "none — the item has no identifier",
     book: [bookLine(facts), facts.compendiumSource ? `compendium source ${facts.compendiumSource}` : ""].filter(Boolean).join("\n") || "unknown",
     importer: importer ? `${importer.title} (${importer.id})` : "none detected",
@@ -174,9 +182,11 @@ export function buildRequest({ kind, item, view, importer=null, homebrew={}, tit
   const make = cap => {
     const verdict = [`Status: ${STATUS_TEXT[status] ?? status}`];
     if ( ruleLines.length ) verdict.push("", "Rules read:", ...capped(ruleLines, cap));
+    if ( unresolved.length ) verdict.push("", "Role selectors that found nothing (their keys are dropped):", ...capped(unresolved, cap));
     verdict.push("", `Activities: ${activities}${view?.effects ? ` · effects: ${view.effects}` : ""}`);
     if ( origin.length ) verdict.push("", "Origin:", ...origin);
-    if ( mechanics.length ) verdict.push("", "Mechanics the text asks for and no rule covers:", ...capped(mechanics, cap));
+    if ( mechanics.length ) verdict.push("", "Mechanics the text asks for and no recipe writes (read by DAS · Homebrew):", ...capped(mechanics, cap));
+    if ( unread ) verdict.push("", `Sentences of the text DAS did not understand: ${unread} (not quoted).`);
     const all = { ...fields, verdict: verdict.join("\n"),
       details: kind === "problem"
         ? "_What happens in play, and what you expected (your own words — please do not paste the book's text)._"
@@ -244,9 +254,12 @@ export function existingIssue(answer, identifier) {
   return hit ? { number: hit.number, title: clip(hit.title, 200), url: String(hit.html_url ?? "") } : null;
 }
 
-/** When the button shows: no rule, or rules but the text asks for more (lot 4). `problem` for the smaller "report" link. */
-export function requestOffer(view, uncovered=[]) {
+/**
+ * When the button shows: no rule, or rules but the text the GM had read asks for more (lot 4, `requestOf`). `problem` for the
+ * smaller "report" link.
+ */
+export function requestOffer(view, reading=null) {
   if ( !view ) return null;
-  if ( (view.status !== "rules") || (Array.isArray(uncovered) && uncovered.length) ) return "request";
+  if ( (view.status !== "rules") || (Array.isArray(reading?.missing) && reading.missing.length) ) return "request";
   return "problem";
 }

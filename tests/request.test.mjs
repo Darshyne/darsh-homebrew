@@ -2,6 +2,14 @@ import { describe, it, expect } from "vitest";
 import { buildRequest, itemFacts, importerOf, searchFor, existingIssue, requestOffer, REPOSITORY, URL_LIMIT, FORM_FIELDS, ISSUE_FORM }
   from "../module/scripts/core/request.mjs";
 import { describeVerdict } from "../module/scripts/core/verdict.mjs";
+import { draftFrom, requestOf } from "../module/scripts/core/draft.mjs";
+import { pathToFileURL } from "node:url";
+import { resolve } from "node:path";
+import { CORE } from "./das-core.mjs";
+
+const core = file => import(pathToFileURL(resolve(CORE, "module/scripts/core", file)).href);
+const { readText } = await core("spell-text.mjs");
+const { RECIPES } = await core("recipes.mjs");
 
 const DESCRIPTION = "Zorblax quintessix shimmerglot wieldrunk humbleflap forgottix lullabork crimsoon moonvex";
 const item = {
@@ -64,21 +72,54 @@ describe("automation request: the issue", () => {
     expect(r.body).toContain("DAS · Homebrew creation `frost-wave`");
   });
 
-  it("prints the mechanics the text asks for when given, and nothing when absent", () => {
+  it("prints what the text asks for when the GM had it read (lot 4's requestOf), and nothing when it was not read", () => {
     expect(buildRequest({ item, view, versions }).body).not.toContain("Mechanics the text asks for");
-    const r = buildRequest({ item, view, versions, uncovered: ["push 10 ft", { label: "difficult terrain" }] });
-    expect(r.body).toContain("Mechanics the text asks for and no rule covers:\n- push 10 ft\n- difficult terrain");
+    const reading = { missing: [{ gap: "noBrick", kind: "push", key: null }, { gap: "engineOnly", kind: "laterTurnsAction", key: "recast" }], unread: 2 };
+    const r = buildRequest({ item, view, versions, reading });
+    expect(r.body).toContain("Mechanics the text asks for and no recipe writes (read by DAS · Homebrew):\n"
+      + "- push — nothing does it yet\n- laterTurnsAction (engine key `recast`) — the engine has a key for it, no recipe writes it");
+    expect(r.body).toContain("Sentences of the text DAS did not understand: 2 (not quoted).");
+  });
+
+  it("a real reading of a made-up text: the request carries its mechanics, not a word of the text", () => {
+    const text = "<p>The target must make a Strength saving throw or be pushed 10 feet away from you. Zorblax the target if it "
+      + "willingly moves. Its quizzle turns blue while it can't sing.</p>";
+    const reading = requestOf(draftFrom(readText({ html: text }), { catalogue: RECIPES }));
+    expect(reading.unread).toBeGreaterThan(0);
+    const r = buildRequest({ item, view, versions, reading });
+    const sent = `${r.title}\n${r.body}\n${decodeURIComponent(r.url)}`;
+    // Mechanic codes of the engine (`willinglyMoves`) are fine; the words of the text are not.
+    expect(sent).not.toMatch(/Zorblax|quizzle|willingly moves|turns blue|\bsing\b|pushed 10 feet/);
+    for ( const m of reading.missing ) expect(r.body).toContain(`- ${m.kind}`);
+    expect(r.body).toContain(`Sentences of the text DAS did not understand: ${reading.unread}`);
+  });
+
+  it("an item recognized through an alias: the request names both identifiers, searches the engine's", () => {
+    const aliased = describeVerdict({ ...verdict, identifier: "booming-blade", identifierFrom: "alias", alias: "booming-blade-xge" },
+      { ownSource: "darsh-homebrew" });
+    const r = buildRequest({ item, view: aliased, versions });
+    expect(r.title).toContain("(booming-blade)");
+    expect(r.body).toContain("`booming-blade` (through an alias: the item's own identifier is `booming-blade-xge`)");
+    expect(r.search.query).toContain("\"booming-blade\"");
+  });
+
+  it("role selectors that found nothing are listed", () => {
+    const sel = describeVerdict({ ...verdict, status: "rules", keys: ["recast"],
+      layers: [{ layer: "registered", source: "pack:winter", keys: ["recast"], redundant: [] }],
+      unresolved: [{ layer: "registered", source: "pack:winter", key: "zone", selector: "@save" }] }, { ownSource: "darsh-homebrew" });
+    const r = buildRequest({ item, view: sel, versions, titles: { packs: { winter: "Winter Pack" } } });
+    expect(r.body).toContain("- `zone`: the selector `@save` found nothing on the item (pack \"Winter Pack\" (`winter`))");
   });
 
   it("stays under the URL limit: lists are cut, never the identifier", () => {
-    const uncovered = Array.from({ length: 400 }, (_, i) => `mechanic number ${i} with a fairly long label to fill the URL quickly`);
-    const r = buildRequest({ item, view, versions, uncovered });
+    const reading = { missing: Array.from({ length: 400 }, (_, i) => ({ gap: "noBrick", kind: `mechanicNumber${i}WithAFairlyLongName`, key: null })) };
+    const r = buildRequest({ item, view, versions, reading });
     expect(r.url.length).toBeLessThanOrEqual(URL_LIMIT);
     expect(r.truncated).toBe(true);
     expect(r.title).toContain("frost-wave");
     expect(r.body).toContain("`frost-wave`");
     expect(r.body).toMatch(/… and \d+ more/);
-    const tiny = buildRequest({ item, view, versions, uncovered, limit: 900 });
+    const tiny = buildRequest({ item, view, versions, reading, limit: 900 });
     expect(tiny.url.length).toBeLessThanOrEqual(900);
     expect(tiny.title).toContain("frost-wave");
     expect(tiny.body).toContain("(truncated)");
@@ -134,11 +175,12 @@ describe("automation request: existing issue", () => {
 });
 
 describe("automation request: when it is offered", () => {
-  it("request for data and none, or rules with uncovered mechanics; problem for rules", () => {
+  it("request for data and none, or rules when the text read asks for more; problem for rules", () => {
     expect(requestOffer({ status: "data" })).toBe("request");
     expect(requestOffer({ status: "none" })).toBe("request");
     expect(requestOffer({ status: "rules" })).toBe("problem");
-    expect(requestOffer({ status: "rules" }, ["push"])).toBe("request");
+    expect(requestOffer({ status: "rules" }, { missing: [{ gap: "noBrick", kind: "push", key: null }] })).toBe("request");
+    expect(requestOffer({ status: "rules" }, { missing: [], unread: 3 })).toBe("problem");
     expect(requestOffer(null)).toBe(null);
   });
 });

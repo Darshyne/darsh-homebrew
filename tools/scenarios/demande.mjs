@@ -6,6 +6,8 @@
  *    request carries its identifier, book, importer, versions and verdict, and not one word of its description.
  *  - The window offers "Request this automation", shows exactly the text that will be sent, with the privacy sentence; GitHub's
  *    answer decides what follows: no open issue, an open issue about the identifier (its number, thumbs-up advice), a failed search.
+ *  - The text read on demand (lot 4): the request adds the mechanics it asks for and a count of sentences not understood, never
+ *    a word of it; without a reading, nothing of the text.
  *  - An item with rules: "Report a problem" instead, an "Automation problem" title.
  *
  * Run with the engine's runner: `node tools/scenario.mjs "../Foundry dnd5e homebrew/tools/scenarios/demande.mjs"` (engine repository).
@@ -36,7 +38,9 @@ export default {
     const bolt = (actor.items ?? []).find(i => i.system?.identifier === "fire-bolt");
     if ( !bolt ) { ctx.expect(false, "the Sorcerer has no Fire Bolt"); return; }
     const { _id, folder, ownership, _stats, ...boltData } = bolt;
-    const itemData = { ...boltData, name: NAME, flags: { ...(boltData.flags ?? {}), ddbimporter: { id: 4242 } },
+    // No translation flags: the reader would read the original text a translation module kept instead of this description.
+    const { babele, ...flags } = boltData.flags ?? {};
+    const itemData = { ...boltData, name: NAME, flags: { ...flags, ddbimporter: { id: 4242 } },
       system: { ...boltData.system, identifier: ID, description: { value: `<p>${DESCRIPTION}</p>`, chat: "" },
         source: { ...(boltData.system?.source ?? {}), book: "Scenario Almanac", page: "7", rules: "2024", custom: "" } } };
     await ctx.call("upsert-actor-item", { actorId: tok.actorId, itemData, match: { path: "system.identifier", value: ID } });
@@ -84,8 +88,26 @@ export default {
     ctx.expect(/prefilled request|demande préremplie/i.test(failed.texte), "and the prefilled request is offered anyway");
     await hb("fermer");
 
+    // --- The text read on demand (lot 4): its mechanics and a count of sentences, never its words -------------------
+    const before = await hb("demande", { uuid });
+    ctx.expect(!/Sentences of the text|Mechanics the text asks for/.test(before.body), "without a reading, the request reads no text");
+    const read = await hb("demande", { uuid, lire: true });
+    if ( !read ) ctx.log("this engine cannot read texts: reading step skipped");
+    else {
+      const readSent = `${read.body}
+${decodeURIComponent(read.url)}`;
+      ctx.expect(/Sentences of the text DAS did not understand: \d+ \(not quoted\)|Mechanics the text asks for/.test(read.body),
+        "with the text read, the request carries what it asks for (codes and a count)");
+      ctx.expect(!DESCRIPTION.split(" ").some(w => readSent.includes(w)), "and still not one word of the description");
+      const win = await hb("demandeFenetre", { uuid, lire: true });
+      ctx.expect(win.apercu === `${read.title}
+
+${read.body}`, "the preview after a reading matches");
+    }
+    await hb("fermer");
+
     // --- An item with rules: a problem report ------------------------------------------------------------------------
-    const ruled = first.items.find(i => (i.verdict?.status === "rules") && i.verdict.identifier && !(i.verdict.uncovered ?? []).length);
+    const ruled = first.items.find(i => (i.verdict?.status === "rules") && i.verdict.identifier );
     if ( !ruled ) { ctx.log("no item with rules on the Sorcerer: problem report skipped"); return; }
     const problem = await hb("demande", { uuid: `${actorUuid}.Item.${ruled.id}` });
     ctx.expect(problem.kind === "problem" && problem.title.startsWith("Automation problem:") && problem.title.includes(ruled.verdict.identifier),
