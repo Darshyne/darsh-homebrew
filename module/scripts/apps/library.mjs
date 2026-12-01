@@ -125,6 +125,8 @@ export class LibraryWindow extends ApplicationV2 {
   }
 
   _replaceHTML(result, content) {
+    // Drawn again (a change elsewhere, a new order): the results keep where the GM had scrolled.
+    this.scrollTop = content.querySelector(".dhb-lib-results")?.scrollTop ?? 0;
     content.replaceChildren(result);
   }
 
@@ -139,7 +141,13 @@ export class LibraryWindow extends ApplicationV2 {
     // What the rows show: the workshop's settings, items (its compendium, the world, the actors) and actors.
     const watch = (hook, fn) => this.hooks.push([hook, Hooks.on(hook, fn)]);
     watch("updateSetting", setting => { if ( setting.key?.startsWith(`${MODULE_ID}.`) && !setting.key.endsWith(LIBRARY_SETTING) ) this.invalidate(); });
-    for ( const hook of ["createItem", "updateItem", "deleteItem", "createActor", "updateActor", "deleteActor"] ) watch(hook, () => this.invalidate());
+    // Only what a row shows: an item or actor added or removed, renamed, a new image or identifier, an item of the workshop's compendium.
+    for ( const hook of ["createItem", "deleteItem", "createActor", "deleteActor"] ) watch(hook, () => this.invalidate());
+    const shown = changes => !!changes && (("name" in changes) || ("img" in changes) || (changes.system?.identifier !== undefined)
+      || (changes.flags?.[MODULE_ID] !== undefined));
+    watch("updateItem", (item, changes) => { if ( item.pack || shown(changes) ) this.invalidate(); });
+    watch("updateActor", (actor, changes) => { if ( shown(changes) ) this.invalidate(); });
+    setTimeout(() => this.element?.querySelector(".dhb-lib-search")?.focus({ preventScroll: true }), 50);
     // The one check that needs documents, after the rows are on screen: only creations whose text was read.
     checkTexts().then(found => {
       if ( !Object.keys(found).length ) return;
@@ -150,8 +158,8 @@ export class LibraryWindow extends ApplicationV2 {
 
   _onRender() {
     this.#applyFilters();
-    const input = this.element.querySelector(".dhb-lib-search");
-    if ( input && (document.activeElement?.closest(`#${this.id}`) == null) ) input.focus({ preventScroll: true });
+    const results = this.element.querySelector(".dhb-lib-results");
+    if ( results && this.scrollTop ) results.scrollTop = this.scrollTop;
   }
 
   _onClose(options) {
