@@ -92,15 +92,24 @@ td.dhb-verdict-toAutomate, .dhb-verdict-count.dhb-verdict-toAutomate { color: va
 td.dhb-verdict-unrecognised, td.dhb-verdict-notEnglish, td.dhb-verdict-noText, td.dhb-verdict-notRead { opacity: 0.8; font-style: italic; }
 .dhb-verdict-counts { display: flex; flex-wrap: wrap; gap: 0.3rem 0.9rem; margin: 0.2rem 0 0.4rem; }
 .dhb-verdict-table { table-layout: fixed; }
-.dhb-verdict-table .dhb-col-name { width: 42%; }
-.dhb-verdict-table .dhb-col-state { width: 26%; }
-.dhb-verdict-table .dhb-col-detail { width: 32%; }
+.dhb-verdict-table .dhb-col-name { width: 40%; }
+.dhb-verdict-table .dhb-col-state { width: 24%; }
+.dhb-verdict-table .dhb-col-detail { width: auto; }
 .dhb-verdict-table td { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .dhb-verdict-progress { margin: 0.4rem 0 0.2rem; }
 .dhb-verdict progress { width: 100%; }
 .dhb-verdict-redundant { text-decoration: line-through; opacity: 0.65; }
 .dhb-verdict-row { cursor: pointer; }
-.dhb-verdict-row:hover td { text-decoration: underline; }
+.dhb-verdict-row:hover td { background: color-mix(in srgb, var(--das-ink, currentColor) 6%, transparent); }
+.dhb-verdict-table .dhb-link { all: unset; cursor: pointer; display: inline-flex; align-items: center; gap: 0.3rem; max-width: 100%;
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; }
+.dhb-verdict-table .dhb-link:focus-visible { outline: 2px solid var(--das-accent, var(--color-border-highlight, #ff6400)); outline-offset: 1px; }
+.dhb-verdict-table .dhb-link i { font-size: 0.75em; opacity: 0.7; }
+.dhb-verdict-table .dhb-col-open { width: 2.2rem; }
+.dhb-verdict-open { text-align: center; }
+.dhb-verdict-key { display: inline-block; margin: 0 0.6rem 0.2rem 0; }
+.dhb-advanced, .dhb-reading-details { margin-top: 0.5rem; border-top: 1px solid var(--das-line, var(--color-border, #7a7971)); padding-top: 0.3rem; }
+.dhb-advanced > summary, .dhb-reading-details > summary { cursor: pointer; font-weight: 600; }
 .dhb-verdict-table td, .dhb-verdict-table th { text-align: left; padding: 0.15rem 0.4rem; }
 .dhb-verdict-caveat { margin-top: auto; }
 

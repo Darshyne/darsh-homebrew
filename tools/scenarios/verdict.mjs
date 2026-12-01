@@ -38,7 +38,8 @@ export default {
     const plain = first.items.filter(i => (i.verdict?.status === "data") && !i.verdict.keys.length && i.verdict.identifier);
     ctx.expect(first.items.length && first.items.every(i => i.verdict), `a verdict for each of the ${first.items.length} items`);
     ctx.expect(ruled.length > 0, `some items have rules (${ruled.length})`);
-    const list = await hb("verdictFenetre", { uuid });
+    const list = await hb("verdictFenetre", { uuid, avance: false });
+    ctx.restore(() => ctx.call("run-script", { code: "await game.user.unsetFlag('darsh-homebrew', 'verdictAdvanced');" }).catch(() => {}));
     ctx.expect(!!list.assessed && !/Reading the texts|Lecture des textes/.test(list.texte ?? ""), "every item read, the list shown (no progress line left)");
     ctx.expect(!!list.texte && ruled.slice(0, 3).every(i => list.texte.includes(i.name)), "the list names the items with rules");
     const automated = first.items.filter(i => ["rules", "engine"].includes(i.verdict?.status)).length;
@@ -48,14 +49,29 @@ export default {
     const order = ["toAutomate", "unrecognised", "notEnglish", "noText", "notRead", "dnd5eEnough", "automated"];
     ctx.expect(states.every((s, i) => !i || (order.indexOf(states[i - 1]) <= order.indexOf(s))), `items in need of attention first (${[...new Set(states)].join(", ")})`);
     ctx.expect(!/\bRules\b\s*$|Data only|Données seules/m.test(list.texte), "no engine word as a status (Rules, Data only)");
+    ctx.expect(list.boutonsFiche === list.assessed.rows.length, `each row has its own "open the sheet" button (${list.boutonsFiche})`);
+    const row = list.assessed.rows[0];
+    const opened = row ? await hb("verdictFenetre", { uuid, ficheDe: row.id }) : null;
+    ctx.expect(!row || opened.fiche === true, `the button of a row opens that item's sheet (${row?.name})`);
+    await hb("fermer");
 
     // --- An item with rules ------------------------------------------------------------------------------------------
     const shipped = ruled.find(i => i.verdict.layers.some(l => l.layer === "shipped")) ?? ruled[0];
     const detail = await hb("verdictFenetre", { uuid, itemId: shipped.id });
-    ctx.expect(detail.texte.includes(shipped.name) && detail.texte.includes(shipped.verdict.identifier), `item view: ${shipped.name}, its identifier`);
-    ctx.expect(shipped.verdict.layers.flatMap(l => l.keys).every(k => detail.texte.includes(k)), `its keys are shown (${shipped.verdict.keys.join(", ")})`);
-    ctx.expect(/^DAS · Core$/m.test(detail.texte) === shipped.verdict.layers.some(l => l.layer === "shipped"), "DAS · Core named as origin when it ships the rule");
+    const keys = shipped.verdict.layers.flatMap(l => l.keys);
+    ctx.expect(detail.texte.includes(shipped.name) && /(?:Automated|Automatisé)\b/.test(detail.texte), `item view: ${shipped.name}, automated`);
+    // Only camelCase keys are looked for in the GM's view: a one-word key ("aura") can be an ordinary word of a sentence.
+    ctx.expect(!keys.filter(k => /[A-Z]/.test(k)).some(k => detail.texte.includes(k)) && !detail.texte.includes(shipped.verdict.identifier),
+      "the GM's view shows no rule key and no identifier (they are under Advanced, closed)");
+    ctx.expect(keys.every(k => detail.contenu.includes(k)) && detail.contenu.includes(shipped.verdict.identifier), `Advanced holds them (${keys.join(", ")})`);
+    ctx.expect(/(?:Automated by|Automatisé par) ?:[^\n]*DAS · Core/.test(detail.texte) === shipped.verdict.layers.some(l => l.layer === "shipped"), "DAS · Core named as origin when it ships the rule");
     ctx.expect(/tested|testée/.test(detail.texte), "the caveat: declared, not tested");
+    const advanced = await hb("verdictFenetre", { uuid, itemId: shipped.id, avance: true });
+    await hb("fermer");
+    const again = await hb("verdictFenetre", { uuid, itemId: shipped.id });
+    ctx.expect(keys.every(k => (advanced.texte ?? "").includes(k)) && keys.every(k => (again.texte ?? "").includes(k)), "Advanced opened stays open for this user");
+    await hb("verdictFenetre", { uuid, itemId: shipped.id, avance: false });
+    await hb("fermer");
 
     // --- An item DAS · Core handles in its own code --------------------------------------------------------------------
     const handled = await hb("verdictCherche", { status: "engine" });
@@ -80,7 +96,7 @@ export default {
     ctx.expect((after.status === "rules") && after.layers.some(l => l.source === `pack:${PACK}`), `the engine reads the pack's rule (${after.status}, ${JSON.stringify(after.layers)})`);
     await hb("fermer");
     const named = await hb("verdictFenetre", { uuid, itemId: target.id });
-    ctx.expect(named.texte.includes(TITLE) && named.texte.includes("noReactions"), "the window names the pack by its title, and its key");
+    ctx.expect(named.texte.includes(TITLE) && named.contenu.includes("noReactions"), "the window names the pack by its title (its key under Advanced)");
 
     await hb("paquetRetirer", { id: PACK });
     const back = (await hb("verdict", { uuid })).items.find(i => i.id === target.id).verdict;

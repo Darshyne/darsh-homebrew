@@ -142,7 +142,7 @@ export class PasteWindow extends ApplicationV2 {
     const blocked = problems.length || !homebrewPack() || (reading.nature === "creature");
     return `<div class="dhb-step dhb-review">
         <div class="dhb-review-top">
-          ${readingFacts(draft)}
+          ${readingFacts(draft, { markup: true })}
           ${readingWarnings(draft)}
           ${notes.map(code => `<p class="${["natureUnsure", "creature"].includes(code) ? "dhb-warn" : "dhb-hint"}"><i class="fa-solid fa-circle-info"></i> ${escape(loc(`Coller.Note.${code}`))}</p>`).join("")}
         </div>

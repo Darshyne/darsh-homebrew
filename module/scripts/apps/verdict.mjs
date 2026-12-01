@@ -4,7 +4,7 @@
  * here, only the display and the clicks.
  */
 import { MODULE_ID, loc, engineLoc, escape } from "../shared.mjs";
-import { verdictOf, verdictSupported, readerSupported } from "../adapter/engine.mjs";
+import { verdictOf, verdictSupported, readerSupported, recipes } from "../adapter/engine.mjs";
 import { draftOfItem, creationIdOf, sourceTextChanged } from "../runtime/reader.mjs";
 import { draftPanel } from "./reading-panel.mjs";
 import { Creator } from "./creator.mjs";
@@ -32,6 +32,17 @@ function handledLabel(code) {
   const label = engineLoc(`Verdict.Gere.${code}`);
   return label.startsWith("DND5ECOMBAT.") ? code : label;
 }
+
+/** The automation (recipe) label that writes a rule key, or null: an "Advanced" key is named by what the creator calls it. */
+function keyLabel(key) {
+  const type = Object.entries(recipes()?.list ?? {}).find(([, recipe]) => (recipe.keys ?? []).includes(key))?.[0];
+  if ( !type ) return null;
+  const label = engineLoc(`Recette.${type}.Nom`);
+  return label.startsWith("DND5ECOMBAT.") ? null : label;
+}
+
+/** The user flag that keeps the "Advanced" part of the verdict open or closed, per user. */
+const ADVANCED_FLAG = "verdictAdvanced";
 
 /** Items read per pause while the list of an actor is assessed: the window stays responsive and shows its progress. */
 const BATCH = 4;
@@ -128,43 +139,69 @@ export class VerdictWindow extends ApplicationV2 {
       </div>`;
   }
 
+  /**
+   * The view of one item. What a GM needs first: the answer (is something left to do?), what DAS · Core does or misses in plain
+   * words, and the actions (open the sheet, read the text, request). The technical part — identifier, rule keys by layer,
+   * redundant keys, role selectors, activities by type — is folded under "Advanced", closed by default, remembered per user.
+   */
   #itemView(item) {
     const view = describeVerdict(verdictOf(item), CONTEXT);
     if ( !view ) return `<p class="dhb-warn">${escape(loc("Verdict.MoteurAncien"))}</p>`;
     const assessment = assessItem(view, this.readings.get(item.uuid) ?? null);
-    const handled = view.handled.length
-      ? `<h4>${escape(loc("Verdict.GereParCore"))}</h4><ul class="dhb-reasons">${view.handled.map(code => `<li>${escape(handledLabel(code))}</li>`).join("")}</ul>` : "";
     const back = (this.subject.documentName === "Actor")
-      ? `<button type="button" class="dhb-icon" data-action="back" title="${escape(loc("Verdict.Retour"))}"><i class="fa-solid fa-arrow-left"></i></button>` : "";
+      ? `<button type="button" class="dhb-icon" data-action="back" data-tooltip="${escape(loc("Verdict.Retour"))}" aria-label="${escape(loc("Verdict.Retour"))}"><i class="fa-solid fa-arrow-left"></i></button>` : "";
+    // Who brings the automation, in plain words (a pack by its title, a module by its title), and what the code handles.
+    const by = [...new Set(view.origins.map(originLabel))];
+    const plain = [
+      by.length ? `<p>${escape(loc("Verdict.ApportePar", { list: by.join(", ") }))}</p>` : "",
+      view.handled.length ? `<p>${escape(loc("Verdict.GereParCore"))}</p><ul class="dhb-reasons">${view.handled.map(code => `<li>${escape(handledLabel(code))}</li>`).join("")}</ul>` : ""
+    ].join("");
+    const notApplied = view.notes.includes("NotApplied") ? `<p class="dhb-warn">${escape(loc("Verdict.Note.NotApplied"))}</p>` : "";
+    return `<header class="dhb-verdict-head">${back}<h3>${escape(item.name)}</h3>
+        <button type="button" data-action="sheet"><i class="fa-solid fa-up-right-from-square"></i> ${escape(loc("Verdict.OuvrirFiche"))}</button></header>
+      ${this.#status(assessment)}
+      ${notApplied}
+      ${plain}
+      ${this.#readingView(item)}
+      ${requestBlock(this, item)}
+      ${this.#advanced(view)}`;
+  }
+
+  /** The technical part of an item's verdict, for a pack or content author: folded, its state remembered per user. */
+  #advanced(view) {
+    const open = !!game.user.getFlag(MODULE_ID, ADVANCED_FLAG);
     const identifier = view.identifier
       ? `<code>${escape(view.identifier)}</code>${view.identifierFrom
         ? ` <span class="dhb-hint">${escape(loc(`Verdict.De.${view.identifierFrom}`, { alias: view.alias ?? "" }))}</span>` : ""}`
       : escape(loc("Verdict.SansIdentifiant"));
     // Rules written for an activity or an effect this item lacks: named, with who wrote them.
     const unresolved = view.unresolved.map(u => `<li>${escape(loc("Verdict.NonResolu", { key: u.key, selector: u.selector, origin: originLabel(u) }))}</li>`).join("");
-    const notes = view.notes.map(code => `<p class="dhb-warn">${escape(loc(`Verdict.Note.${code}`))}</p>`).join("");
+    const notes = view.notes.filter(code => code !== "NotApplied").map(code => `<p class="dhb-warn">${escape(loc(`Verdict.Note.${code}`))}</p>`).join("");
+    const keyHtml = k => {
+      const label = keyLabel(k.key);
+      return `<span class="dhb-verdict-key${k.redundant ? " dhb-verdict-redundant" : ""}"${k.redundant ? ` data-tooltip="${escape(loc("Verdict.Redondant"))}"` : ""}>${
+        label ? `${escape(label)} ` : ""}<code>${escape(k.key)}</code></span>`;
+    };
     const origins = view.origins.map(origin => `<div class="dhb-recipe">
-        <h4>${escape(originLabel(origin))}</h4>
-        <p class="dhb-ids">${origin.keys.map(k => `<code class="${k.redundant ? "dhb-verdict-redundant" : ""}"${k.redundant
-          ? ` title="${escape(loc("Verdict.Redondant"))}"` : ""}>${escape(k.key)}</code>`).join("")}</p>
+        <h5>${escape(originLabel(origin))}</h5>
+        <p class="dhb-ids">${origin.keys.map(keyHtml).join("")}</p>
       </div>`).join("");
     const activities = view.activities.length
       ? view.activities.map(a => `${escape(activityLabel(a.type))} × ${a.count}`).join(", ") : escape(loc("Verdict.AucuneActivite"));
-    return `<header class="dhb-verdict-head">${back}<h3>${escape(item.name)}</h3>
-        <button type="button" class="dhb-icon" data-action="sheet" title="${escape(loc("Verdict.OuvrirFiche"))}"><i class="fa-solid fa-up-right-from-square"></i></button></header>
-      ${this.#status(assessment)}
-      <p>${escape(loc("Verdict.Identifiant"))} ${identifier}</p>
-      ${notes}
-      ${unresolved ? `<ul class="dhb-reasons">${unresolved}</ul>` : ""}
-      ${handled}
-      ${origins ? `<h4>${escape(loc("Verdict.Regles"))}</h4>${origins}` : ""}
-      <h4>${escape(loc("Verdict.Donnees"))}</h4>
-      <p>${activities}${view.effects ? ` · ${escape(loc("Verdict.Effets", { count: view.effects }))}` : ""}</p>
-      ${this.#readingView(item)}
-      ${requestBlock(this, item)}`;
+    return `<details class="dhb-advanced" data-advanced ${open ? "open" : ""}>
+        <summary>${escape(loc("Verdict.Avance"))}</summary>
+        <p class="dhb-hint">${escape(loc("Verdict.AvanceAide"))}</p>
+        <p>${escape(loc("Verdict.Identifiant"))} ${identifier}</p>
+        ${notes}
+        ${unresolved ? `<ul class="dhb-reasons">${unresolved}</ul>` : ""}
+        ${origins ? `<h5>${escape(loc("Verdict.Regles"))}</h5>${origins}` : ""}
+        ${view.handled.length ? `<p>${escape(loc("Verdict.CodesGeres"))} ${view.handled.map(c => `<code>${escape(c)}</code>`).join(" ")}</p>` : ""}
+        <h5>${escape(loc("Verdict.Donnees"))}</h5>
+        <p>${activities}${view.effects ? ` · ${escape(loc("Verdict.Effets", { count: view.effects }))}` : ""}</p>
+      </details>`;
   }
 
-  /** Lot 4: what the item's text asks for, once the GM asked to read it; and the flag of a text changed since its draft. */
+  /** The item's text, read when it is shown (no rule) or on demand: the details folded; the flag of a text changed since its draft. */
   #readingView(item) {
     if ( !readerSupported() ) return "";
     const read = this.readings.get(item.uuid);
@@ -174,8 +211,9 @@ export class VerdictWindow extends ApplicationV2 {
         <button type="button" data-action="read"><i class="fa-solid fa-book-open-reader"></i> ${escape(loc(read ? "Lecture.Relire" : "Lecture.Lire"))}</button>
         ${read ? `<button type="button" data-action="draft"><i class="fa-solid fa-flask"></i> ${escape(loc("Lecture.Brouillon"))}</button>` : ""}
       </div>`;
-    return `<section class="dhb-reading-entry">${changed}${buttons}
-      ${read ? draftPanel(read.draft, { status: read.status, source: read.source }) : `<p class="dhb-hint">${escape(loc("Lecture.LireAide"))}</p>`}</section>`;
+    const details = read ? `<details class="dhb-reading-details"><summary>${escape(loc("Verdict.DetailLecture"))}</summary>
+        ${draftPanel(read.draft, { source: read.source })}</details>` : `<p class="dhb-hint">${escape(loc("Lecture.LireAide"))}</p>`;
+    return `<section class="dhb-reading-entry">${changed}${buttons}${details}</section>`;
   }
 
   #actorView() {
@@ -191,9 +229,10 @@ export class VerdictWindow extends ApplicationV2 {
     const lines = rows.map(({ id, name, view, assessment }) => {
       const detail = this.#detail(view, assessment);
       return `<tr class="dhb-verdict-row" data-action="item" data-item="${escape(id)}">
-        <td class="dhb-verdict-name">${escape(name)}</td>
+        <td class="dhb-verdict-name"><button type="button" class="dhb-link" data-action="item" data-item="${escape(id)}" data-tooltip="${escape(loc("Verdict.VoirDetail"))}">${escape(name)} <i class="fa-solid fa-chevron-right"></i></button></td>
         <td class="dhb-verdict-state dhb-verdict-${assessment.state}" data-tooltip="${escape(loc(`Verdict.EtatAide.${assessment.state}`))}">${escape(loc(`Verdict.Etat.${assessment.state}`))}</td>
         <td class="dhb-hint dhb-verdict-detail"${detail.full ? ` data-tooltip="${escape(detail.full)}"` : ""}>${escape(detail.short)}</td>
+        <td class="dhb-verdict-open"><button type="button" class="dhb-icon" data-action="sheet" data-item="${escape(id)}" data-tooltip="${escape(loc("Verdict.OuvrirFiche"))}" aria-label="${escape(loc("Verdict.OuvrirFiche"))}"><i class="fa-solid fa-up-right-from-square"></i></button></td>
       </tr>`;
     }).join("");
     const summary = ASSESSMENTS.filter(state => counts[state])
@@ -201,9 +240,9 @@ export class VerdictWindow extends ApplicationV2 {
     return `<h3>${escape(this.subject?.name ?? "")}</h3>
       <p class="dhb-verdict-counts">${summary}</p>
       ${hidden ? `<p class="dhb-hint">${escape(loc("Verdict.Caches", { count: hidden }))}</p>` : ""}
-      ${lines ? `<table class="dhb-summary dhb-verdict-table"><colgroup><col class="dhb-col-name"><col class="dhb-col-state"><col class="dhb-col-detail"></colgroup>
+      ${lines ? `<table class="dhb-summary dhb-verdict-table"><colgroup><col class="dhb-col-name"><col class="dhb-col-state"><col class="dhb-col-detail"><col class="dhb-col-open"></colgroup>
         <thead><tr><th>${escape(loc("Verdict.Colonne.Objet"))}</th>
-        <th>${escape(loc("Verdict.Colonne.Statut"))}</th><th>${escape(loc("Verdict.Colonne.Detail"))}</th></tr></thead><tbody>${lines}</tbody></table>`
+        <th>${escape(loc("Verdict.Colonne.Statut"))}</th><th>${escape(loc("Verdict.Colonne.Detail"))}</th><th></th></tr></thead><tbody>${lines}</tbody></table>`
         : `<p>${escape(loc("Verdict.RienAListe"))}</p>`}`;
   }
 
@@ -268,7 +307,19 @@ export class VerdictWindow extends ApplicationV2 {
     return creation ? Creator.open(creation, { read: true }) : Creator.openFromItem(item, { read: true });
   }
 
-  static #onSheet() {
-    this.#item?.sheet?.render({ force: true });
+  /** Opens an item's sheet: the item of the row clicked in an actor's list, or the item shown. */
+  static #onSheet(event, target) {
+    const id = target?.closest?.("[data-item]")?.dataset.item;
+    const item = (id && this.subject?.items?.get(id)) || this.#item;
+    item?.sheet?.render({ force: true });
+  }
+
+  /** The "Advanced" part keeps its open or closed state for this user. */
+  _onRender(context, options) {
+    super._onRender?.(context, options);
+    this.element.querySelector("details[data-advanced]")?.addEventListener("toggle", event => {
+      const open = event.currentTarget.open;
+      if ( !!game.user.getFlag(MODULE_ID, ADVANCED_FLAG) !== open ) game.user.setFlag(MODULE_ID, ADVANCED_FLAG, open);
+    });
   }
 }

@@ -119,7 +119,7 @@ export default {
     ctx.expect(v?.identifierFrom === "alias" && v.alias === COPY && v.layers.some(l => l.source === `pack:${PACK}`) && !v.unresolved.length,
       `verdict: alias of ${v?.alias}, brought by the pack, nothing unresolved`);
     const vw = await hb("verdictFenetre", { uuid });
-    ctx.expect((vw.texte ?? "").includes(COPY) && vw.texte.includes(TITLE), "the verdict window names the identifier the item carries and the pack");
+    ctx.expect((vw.contenu ?? "").includes(COPY) && (vw.texte ?? "").includes(TITLE), "the verdict window names the pack, and under Advanced the identifier the item carries");
     await hb("fermer");
 
     // --- 3. In play ---------------------------------------------------------------------------------------------------------

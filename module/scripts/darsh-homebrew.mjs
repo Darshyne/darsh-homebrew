@@ -114,14 +114,27 @@ Hooks.once("ready", () => {
        * Opens the verdict window on a document (uuid), optionally on one item of the actor, and returns its text — for an actor's
        * list, once every item was read (at most 6 s).
        */
-      verdictFenetre: async ({ uuid, itemId=null }) => {
+      verdictFenetre: async ({ uuid, itemId=null, avance, ficheDe=null }) => {
+        // `avance`: open or close the "Advanced" part for this user first (it is remembered per user).
+        if ( typeof avance === "boolean" ) await game.user.setFlag(MODULE_ID, "verdictAdvanced", avance);
         const app = await VerdictWindow.open(await fromUuid(uuid));
         if ( itemId && app ) { app.itemId = itemId; await app.render(); }
         for ( let i = 0; app && !itemId && (app.subject?.documentName === "Actor") && !app.assessed && (i < 120); i++ ) {
           await new Promise(resolve => setTimeout(resolve, 50));
         }
         await new Promise(resolve => setTimeout(resolve, 50));
-        return { id: app?.id ?? null, texte: app?.element?.innerText ?? null, assessed: app?.assessed ?? null };
+        // `ficheDe`: click the "open the sheet" button of that item's row, and tell whether its sheet opened.
+        let fiche = null;
+        if ( ficheDe && app ) {
+          const item = app.subject?.items?.get(ficheDe);
+          app.element?.querySelector(`[data-action="sheet"][data-item="${ficheDe}"]`)?.click();
+          for ( let i = 0; (i < 40) && !item?.sheet?.rendered; i++ ) await new Promise(resolve => setTimeout(resolve, 50));
+          fiche = !!item?.sheet?.rendered;
+          await item?.sheet?.close();
+        }
+        // `texte`: what the GM reads (a closed "Advanced" part is not in it); `contenu`: everything, folded parts included.
+        return { id: app?.id ?? null, texte: app?.element?.innerText ?? null, contenu: app?.element?.textContent ?? null,
+          assessed: app?.assessed ?? null, boutonsFiche: app?.element?.querySelectorAll("[data-action=\"sheet\"][data-item]").length ?? 0, fiche };
       },
       /** The first actor of the world with an item of this verdict status (`engine`…): `{ uuid, name, item: { id, name, handled } }`, or null. */
       verdictCherche: ({ status="engine", type="npc" }={}) => {
