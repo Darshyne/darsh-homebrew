@@ -146,11 +146,11 @@ Hooks.once("ready", () => {
       /** Opens the paste window on a text, at its review screen, and returns its text. */
       collerFenetre: async ({ text, language="auto", nature="auto" }) => {
         const app = await PasteWindow.open();
-        Object.assign(app.form, { text, language, nature });
+        Object.assign(app.paste, { text, language, nature });
         await app.render();
         app.element.querySelector("[data-action=\"read\"]")?.click();
         await new Promise(resolve => setTimeout(resolve, 300));
-        return { id: app.id, step: app.form.step, texte: app.element?.innerText ?? null };
+        return { id: app.id, step: app.paste.step, texte: app.element?.innerText ?? null };
       },
       /** Opens the creator on a creation with its draft read, and returns its text. */
       brouillonFenetre: async ({ identifier }) => {

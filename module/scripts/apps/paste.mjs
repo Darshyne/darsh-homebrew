@@ -26,7 +26,7 @@ const configOptions = (table, current, { blank=false }={}) => `${blank ? option(
 export class PasteWindow extends ApplicationV2 {
   constructor(options={}) {
     super(options);
-    this.form = { step: "paste", text: "", language: "auto", nature: "auto", result: null, fields: null, identifier: "", identifierTouched: false, override: false };
+    this.paste = { step: "paste", text: "", language: "auto", nature: "auto", result: null, fields: null, identifier: "", identifierTouched: false, override: false };
   }
 
   static DEFAULT_OPTIONS = {
@@ -49,7 +49,7 @@ export class PasteWindow extends ApplicationV2 {
   async _renderHTML() {
     const root = document.createElement("div");
     root.className = "dhb-body";
-    root.innerHTML = (this.form.step === "paste") ? this.#paste() : this.#review();
+    root.innerHTML = (this.paste.step === "paste") ? this.#paste() : this.#review();
     return root;
   }
 
@@ -66,7 +66,7 @@ export class PasteWindow extends ApplicationV2 {
   /* ------------------------------------------------------------------ */
 
   #paste() {
-    const s = this.form;
+    const s = this.paste;
     return `<div class="dhb-step">
         <h3>${escape(loc("Coller.Invite"))}</h3>
         <p class="dhb-hint">${escape(loc("Coller.Aide"))}</p>
@@ -84,13 +84,13 @@ export class PasteWindow extends ApplicationV2 {
 
   /** A field of the review screen: its label, its mark (read, guessed, default) and its control. */
   #field(key, control, { mark=null }={}) {
-    const m = mark ?? this.form.result.marks[key] ?? "default";
+    const m = mark ?? this.paste.result.marks[key] ?? "default";
     return `<div class="dhb-field dhb-review-field"><span class="dhb-label">${escape(loc(`Coller.Champ.${key}`))}
         <span class="dhb-mark dhb-mark-${m}">${escape(loc(`Coller.Marque.${m}`))}</span></span>${control}</div>`;
   }
 
   #review() {
-    const s = this.form;
+    const s = this.paste;
     const { reading, notes, pieces, draft } = s.result;
     const f = s.fields;
     const text = pieces.map(p => p.mark ? `<mark class="dhb-mark-${p.mark}">${escape(p.text)}</mark>` : escape(p.text)).join("").replaceAll("\n", "<br>");
@@ -176,7 +176,7 @@ export class PasteWindow extends ApplicationV2 {
 
   #onChange(event) {
     const el = event.target;
-    const s = this.form;
+    const s = this.paste;
     if ( el.dataset.state ) { s[el.dataset.state] = el.value; return; }
     const path = el.dataset.field;
     if ( !path || !s.fields ) return;
@@ -194,7 +194,7 @@ export class PasteWindow extends ApplicationV2 {
 
   /** Reads the text (again): the fields are the reader's, the GM's corrections of a previous reading are dropped. */
   #reread({ nature=null }={}) {
-    const s = this.form;
+    const s = this.paste;
     const chosen = nature ?? ((s.nature === "auto") ? null : s.nature);
     const result = readPasted(s.text, { language: (s.language === "auto") ? null : s.language, nature: chosen });
     if ( !result ) return ui.notifications.warn(loc("Lecture.MoteurAncien"));
@@ -205,19 +205,19 @@ export class PasteWindow extends ApplicationV2 {
 
   static #onRead() {
     const area = this.element.querySelector(".dhb-paste-text");
-    if ( area ) this.form.text = area.value;
-    if ( !this.form.text.trim() ) return ui.notifications.warn(loc("Coller.Vide"));
+    if ( area ) this.paste.text = area.value;
+    if ( !this.paste.text.trim() ) return ui.notifications.warn(loc("Coller.Vide"));
     this.#reread();
   }
 
   static #onBack() {
-    this.form.step = "paste";
+    this.paste.step = "paste";
     this.render();
   }
 
   /** Creates the item in the workshop's compendium, then opens its draft in the creator. */
   static async #onCreate(event, target) {
-    const s = this.form;
+    const s = this.paste;
     target.disabled = true;
     let item;
     try {
