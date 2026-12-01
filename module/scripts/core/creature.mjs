@@ -409,3 +409,33 @@ export function plainActivities(itemData) {
 
 /** The plain effect data `api.content.readsText` and `readText` take. */
 export const plainEffects = itemData => (itemData?.effects ?? []).map(e => ({ id: e._id, statuses: [...(e.statuses ?? [])], changes: e.changes ?? [] }));
+
+/**
+ * The pasted stat block, cut into pieces for the review screen: what was read (`read`), what was guessed (`guess`), the rest kept
+ * as text only.
+ * @param {object} reading   `readStatBlock`'s result
+ * @returns {Array<{text: string, mark: "read"|"guess"|null}>}
+ */
+export function markedStatBlock(reading) {
+  const text = String(reading?.text ?? "");
+  const marks = new Array(text.length).fill(null);
+  const put = (x, mark) => {
+    if ( !Number.isInteger(x?.start) || !Number.isInteger(x?.end) || (x.end <= x.start) ) return;
+    if ( (mark === "read") && marks.slice(x.start, x.end).includes("guess") ) return;
+    marks.fill(mark, x.start, Math.min(x.end, text.length));
+  };
+  for ( const f of Object.values(reading?.header ?? {}) ) put(f, (f.confidence === "exact") ? "read" : "guess");
+  for ( const s of reading?.sections ?? [] ) if ( s.heading ) put({ start: s.start, end: s.start + s.heading.length }, "read");
+  for ( const e of reading?.entries ?? [] ) {
+    put({ start: e.start, end: e.nameEnd }, "read");
+    for ( const x of [e.attack, e.save, e.area, ...(e.damage ?? [])] ) put(x, "read");
+    if ( e.warnings?.length ) put({ start: e.bodyStart, end: e.end }, "guess");
+  }
+  const out = [];
+  for ( let i = 0; i < text.length; i++ ) {
+    const last = out.at(-1);
+    if ( last && (last.mark === marks[i]) ) last.text += text[i];
+    else out.push({ text: text[i], mark: marks[i] });
+  }
+  return out;
+}

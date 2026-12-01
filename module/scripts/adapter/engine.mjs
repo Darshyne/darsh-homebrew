@@ -139,3 +139,19 @@ export function readingOf(item, options) {
 export function textFingerprintOf(item) {
   return content()?.textFingerprint?.(item) ?? "";
 }
+
+/** Does DAS · Core read stat blocks (`api.content.readStatBlock`) and tell what its NPC text layer reads (`readsText`)? */
+export function statBlockSupported() {
+  const c = content();
+  return (typeof c?.readStatBlock === "function") && (typeof c?.readsText === "function");
+}
+
+/** A pasted stat block, read by DAS · Core. */
+export function readStatBlock(text, options) {
+  return content()?.readStatBlock?.(text, options) ?? null;
+}
+
+/** What DAS · Core reads in play from an NPC feature's text (its text layer, and what its code handles). */
+export function readsText(input) {
+  return content()?.readsText?.(input) ?? null;
+}

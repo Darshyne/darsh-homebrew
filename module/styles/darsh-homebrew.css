@@ -134,3 +134,40 @@ span.dhb-mark-guess { color: var(--das-warn, var(--color-level-warning, #c90)); 
 .dhb-request-found { border-left: 4px solid var(--das-warn, var(--color-level-warning, #c90)); padding-left: 0.5rem; }
 .dhb-request-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 0.6rem; }
 .dhb-request-small, .dhb-request-discord { font-size: var(--font-size-12, 0.8rem); cursor: pointer; text-decoration: underline; }
+
+/* Creatures (a pasted stat block): identity block, abilities, one card per feature with what DAS will do with it. */
+.dhb-creature .dhb-identity { display: grid; grid-template-columns: repeat(auto-fit, minmax(12rem, 1fr)); gap: 0.4rem 0.75rem; }
+.dhb-creature .dhb-inline { display: flex; gap: 0.4rem; align-items: center; }
+.dhb-creature .dhb-inline input[type="number"] { flex: 0 0 5rem; }
+.dhb-creature .dhb-abilities { display: grid; grid-template-columns: repeat(6, 1fr); gap: 0.35rem; }
+.dhb-creature .dhb-ability { display: flex; flex-direction: column; align-items: center; gap: 0.15rem; padding: 0.3rem; border: 1px solid var(--das-line, var(--color-border, #7a7971)); border-radius: 6px; }
+.dhb-creature .dhb-ability > span:first-child { font-weight: bold; text-transform: uppercase; font-size: var(--font-size-12, 12px); }
+.dhb-creature .dhb-ability input { text-align: center; width: 100%; }
+.dhb-creature .dhb-defences { display: flex; flex-direction: column; gap: 0.15rem; }
+.dhb-creature .dhb-defence { display: flex; gap: 0.5rem; font-size: var(--font-size-13, 13px); }
+.dhb-creature .dhb-defence .dhb-label { flex: 0 0 9.5rem; }
+.dhb-creature .dhb-summary { margin: 0; font-weight: bold; }
+.dhb-feature { border: 1px solid var(--das-line, var(--color-border, #7a7971)); border-left-width: 4px; border-radius: 6px; padding: 0.45rem 0.6rem; display: flex; flex-direction: column; gap: 0.3rem; }
+.dhb-feature header { display: flex; align-items: center; gap: 0.5rem; }
+.dhb-feature header .dhb-check { flex: 1; }
+.dhb-feature .dhb-section { font-size: var(--font-size-11, 11px); opacity: 0.7; text-transform: uppercase; }
+.dhb-feature .dhb-status { font-size: var(--font-size-11, 11px); padding: 0.05rem 0.4rem; border-radius: 999px; border: 1px solid currentColor; white-space: nowrap; }
+.dhb-feature p, .dhb-feature ul { margin: 0; }
+.dhb-feature .dhb-data { font-size: var(--font-size-13, 13px); }
+.dhb-feature .dhb-engine { font-size: var(--font-size-12, 12px); }
+.dhb-feature .dhb-proposal { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0.35rem; font-size: var(--font-size-13, 13px); }
+.dhb-feature .dhb-fragment { flex-basis: 100%; padding-left: 1.6rem; font-style: italic; opacity: 0.75; font-size: var(--font-size-12, 12px); }
+.dhb-feature ul { padding-left: 1.2rem; font-size: var(--font-size-12, 12px); }
+.dhb-feature .dhb-advanced summary { cursor: pointer; font-size: var(--font-size-12, 12px); opacity: 0.8; }
+.dhb-feature.dhb-excluded { opacity: 0.5; }
+.dhb-feature.dhb-status-engine { border-left-color: var(--das-ok, var(--color-level-success, #393)); }
+.dhb-feature.dhb-status-engine .dhb-status { color: var(--das-ok, var(--color-level-success, #393)); }
+.dhb-feature.dhb-status-dnd5e { border-left-color: var(--das-line, var(--color-border, #7a7971)); }
+.dhb-feature.dhb-status-proposed { border-left-color: var(--das-warn, var(--color-level-warning, #c90)); }
+.dhb-feature.dhb-status-proposed .dhb-status { color: var(--das-warn, var(--color-level-warning, #c90)); }
+.dhb-feature.dhb-status-nothing, .dhb-feature.dhb-status-notRead { border-left-color: var(--das-ko, var(--color-level-error, #c33)); }
+.dhb-feature.dhb-status-nothing .dhb-status, .dhb-feature.dhb-status-notRead .dhb-status { color: var(--das-ko, var(--color-level-error, #c33)); }
+.dhb-manage { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 0.3rem; }
+.dhb-manage-row { display: flex; align-items: center; gap: 0.6rem; padding: 0.3rem 0.5rem; border: 1px solid var(--das-line, var(--color-border, #7a7971)); border-radius: 6px; }
+.dhb-manage-row .dhb-name { flex: 1; font-weight: bold; }
+.dhb-manage-row button { flex: 0 0 auto; width: auto; }

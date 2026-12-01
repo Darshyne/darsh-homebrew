@@ -56,7 +56,9 @@ export function itemExists(uuid) {
   const { collection } = parsed;
   if ( !collection ) return uuid.startsWith("Compendium.") ? null : false;
   if ( collection instanceof foundry.documents.collections.CompendiumCollection ) {
-    return parsed.embedded?.length ? null : collection.index.has(parsed.id);
+    // An item embedded in an actor of a compendium (a creature's feature): the actor's index entry is all that can be known
+    // without loading it (`parseUuid` gives the actor as `documentId`, core V14 common/utils/helpers.mjs:1369-1371).
+    return parsed.embedded?.length ? collection.index.has(parsed.documentId) : collection.index.has(parsed.id);
   }
   return !!fromUuidSync(uuid);
 }
