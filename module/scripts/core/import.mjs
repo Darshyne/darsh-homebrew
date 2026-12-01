@@ -39,7 +39,7 @@ export const PASTE_NATURES = Object.freeze({
 export const PASTE_NATURE_KEYS = Object.freeze(Object.keys(PASTE_NATURES));
 
 /** The notes `fieldsFrom` can give the review screen. */
-export const NOTE_CODES = Object.freeze(["natureUnsure", "metres", "upcastKept", "statusGuessed", "creature"]);
+export const NOTE_CODES = Object.freeze(["natureUnsure", "metres", "upcastKept", "statusGuessed", "creature", "weaponAttack"]);
 
 /** What kind of activity a text gives. */
 export const ACTIVITY_KINDS = Object.freeze(["none", "save", "attack", "heal"]);
@@ -115,14 +115,25 @@ export function fieldsFrom(reading, { nature=null }={}) {
   const attack = statements.attacks?.[0] ?? null;
   const healing = statements.healing ?? null;
   const first = [save && ["save", save.start], attack && ["attack", attack.start], healing && ["heal", healing.start]].filter(Boolean).sort((a, b) => a[1] - b[1])[0];
-  const kind = first?.[0] ?? "none";
+  let kind = first?.[0] ?? "none";
+  // "make a melee attack with it" (the weapon used in the casting): dnd5e builds that as an enchantment of the caster's own weapon
+  // (True Strike, SRD 5.2), not as a spell attack. A spell attack would be wrong, so none is made: the GM is told, and the item keeps
+  // its description; DAS · Core rules under the spell's identifier, or the GM, give it its attack.
+  if ( (kind === "attack") && attack.weapon ) {
+    kind = "none";
+    notes.push("weaponAttack");
+  }
   fields.activity = { kind };
-  marks.activity = first ? "read" : "default";
+  marks.activity = (first && (kind !== "none")) ? "read" : "default";
   if ( kind === "save" ) Object.assign(fields.activity, { ability: save.ability, dc: save.dc ?? null, onSave: statements.half ? "half" : "none" });
   if ( kind === "attack" ) Object.assign(fields.activity, { range: attack.range, spell: !!attack.spell || (chosen === "spell") });
   if ( kind === "heal" ) Object.assign(fields.activity, { healing: healing.formula, modifier: !!healing.modifier });
   if ( ["save", "attack"].includes(kind) ) {
-    fields.activity.damage = (statements.damage ?? []).slice(0, 3).map(d => ({ formula: d.formula, type: d.type }));
+    // Not the damage of a sentence the reader read as another rule ("if the target willingly moves …, it takes 1d8 thunder
+    // damage", damage at the start of each turn…): that damage is the rule's, not the hit's or the save's.
+    const ruled = (reading?.mechanics ?? []).filter(m => (m.support !== "native") && Number.isInteger(m.start) && Number.isInteger(m.end));
+    const inRule = d => ruled.some(m => (d.start >= m.start) && (d.end <= m.end));
+    fields.activity.damage = (statements.damage ?? []).filter(d => !inRule(d)).slice(0, 3).map(d => ({ formula: d.formula, type: d.type }));
     if ( fields.activity.damage.length ) marks.damage = "read";
   }
   const area = statements.areas?.[0] ?? null;

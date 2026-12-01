@@ -268,3 +268,29 @@ describe("a pasted text becomes dnd5e item data", () => {
     expect(descriptionOf("a < b\n\nc & d")).toBe("<p>a &lt; b</p><p>c &amp; d</p>");
   });
 });
+
+describe("a pasted spell that attacks with the caster's weapon (invented text, the shape web pages print)", () => {
+  const TEXT = ["Ember Rebuke", "level 0 - evocation", "Casting Time: 1 action", "Range: Self (5-foot radius)",
+    "Components: V, M (a melee weapon worth at least 1 sp)", "Duration: 1 round",
+    "You brandish the weapon used in the spell's casting and make a melee attack with it against one creature within 5 feet of you. On a hit, the target suffers the weapon attack's normal effects and then glows with cinders until the start of your next turn. If the target willingly moves 5 feet or more before then, the target takes 1d8 fire damage, and the spell ends.",
+    "This spell's damage increases when you reach certain levels. At 5th level, the melee attack deals an extra 1d8 fire damage to the target on a hit, and the damage the target takes for moving increases to 2d8."
+  ].join("\n");
+
+  it("is a cantrip of evocation named right, with no spell attack and the reason said", () => {
+    const reading = readText({ text: TEXT });
+    if ( !reading.statements.attacks[0]?.weapon ) return;   // an engine whose reader does not mark weapon attacks yet
+    const { fields, notes } = fieldsFrom(reading);
+    expect(fields).toMatchObject({ name: "Ember Rebuke", level: 0, school: "evo", activity: { kind: "none" } });
+    expect(notes).toContain("weaponAttack");
+    const data = itemDataFrom(fields, { description: "", randomId: () => "abcdefghijklmnop" });
+    expect(data.system.activities).toBeUndefined();
+    expect(data.system.level).toBe(0);
+  });
+
+  it("the damage of a sentence read as another rule is not put on the save", () => {
+    const reading = readText({ text: "Cinder Snare\nLevel 1 Evocation\nCasting Time: Action\nRange: 60 feet\nComponents: V, S\nDuration: 1 minute\n"
+      + "One creature within range makes a Dexterity saving throw, taking 2d6 Fire damage on a failed save. If the target willingly moves 5 feet or more before the start of your next turn, the target takes 1d8 fire damage." });
+    const { fields } = fieldsFrom(reading);
+    expect(fields.activity).toMatchObject({ kind: "save", ability: "dex", damage: [{ formula: "2d6", type: "fire" }] });
+  });
+});

@@ -668,5 +668,6 @@
   "DHB.Existant.Etat.automated": "Déjà automatisé par DAS : « {name} ». Inutile de le recréer.",
   "DHB.Existant.Etat.checking": "« {name} » existe déjà ici — vérification de son automatisation…",
   "DHB.Existant.Etat.exists": "« {name} » existe déjà ici, mais DAS ne l'automatise pas encore : le créer ci-dessous ajoute l'automatisation.",
-  "DHB.Existant.Etat.new": "Nouveau : rien ne s'appelle « {name} » ici pour l'instant."
+  "DHB.Existant.Etat.new": "Nouveau : rien ne s'appelle « {name} » ici pour l'instant.",
+  "DHB.Coller.Note.weaponAttack": "Ce sort fait une attaque avec l'arme du lanceur : aucune attaque n'est construite depuis le texte (ce serait une attaque de sort, ce qui est faux). L'objet garde sa description ; les règles de DAS pour ce sort, ou vous, lui donnent son attaque."
 }
