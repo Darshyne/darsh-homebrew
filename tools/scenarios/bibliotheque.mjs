@@ -41,7 +41,7 @@ export default {
 
   async run(ctx) {
     const hb = async (fn, args={}) => {
-      const r = await ctx.call("call-module-api", { moduleId: "darsh-homebrew", fn, args, waitMs: 15000 });
+      const r = await ctx.call("call-module-api", { moduleId: "darsh-homebrew", fn, args, waitMs: 8000 });
       if ( !r.settled ) throw new Error(`darsh-homebrew.${fn}: no answer`);
       return r.result;
     };
