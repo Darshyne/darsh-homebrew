@@ -42,7 +42,7 @@ export const PASTE_NATURE_KEYS = Object.freeze(Object.keys(PASTE_NATURES));
 export const NOTE_CODES = Object.freeze(["natureUnsure", "metres", "upcastKept", "statusGuessed", "creature", "weaponAttack"]);
 
 /** What kind of activity a text gives. */
-export const ACTIVITY_KINDS = Object.freeze(["none", "save", "attack", "heal"]);
+export const ACTIVITY_KINDS = Object.freeze(["none", "save", "attack", "heal", "enchant"]);
 
 /** How a field got its value: read word for word, guessed, or left at its default. */
 export const MARKS = Object.freeze(["read", "guess", "default"]);
@@ -116,11 +116,11 @@ export function fieldsFrom(reading, { nature=null }={}) {
   const healing = statements.healing ?? null;
   const first = [save && ["save", save.start], attack && ["attack", attack.start], healing && ["heal", healing.start]].filter(Boolean).sort((a, b) => a[1] - b[1])[0];
   let kind = first?.[0] ?? "none";
-  // "make a melee attack with it" (the weapon used in the casting): dnd5e builds that as an enchantment of the caster's own weapon
-  // (True Strike, SRD 5.2), not as a spell attack. A spell attack would be wrong, so none is made: the GM is told, and the item keeps
-  // its description; DAS · Core rules under the spell's identifier, or the GM, give it its attack.
+  // "make a melee attack with it" (the weapon used in the casting): built the way dnd5e builds True Strike (SRD 5.2) — one
+  // `enchant` activity on the caster's own weapon with one enchantment effect — not as a spell attack, which would be wrong. DAS · Core
+  // rules under the spell's identifier then offer the weapon attack at once (`enchantTarget: "ownWeapon"`); the GM is told.
   if ( (kind === "attack") && attack.weapon ) {
-    kind = "none";
+    kind = "enchant";
     notes.push("weaponAttack");
   }
   fields.activity = { kind };
@@ -239,6 +239,15 @@ export function itemDataFrom(fields, { description="", randomId, statusName=s =>
     if ( a.kind === "attack" ) {
       activity.attack = { ability: "", bonus: "", flat: false, critical: { threshold: null }, type: { value: a.range ?? "ranged", classification: a.spell ? "spell" : "weapon" } };
       activity.damage = { critical: { bonus: "" }, includeBase: false, parts };
+    }
+    // True Strike's shape (dnd5e 6 source: packs/_source/spells24/cantrips/true-strike.yml; activity/enchant-data.mjs:22-36):
+    // the caster's own weapon is enchanted by one effect of type "enchantment" that changes nothing by itself.
+    if ( a.kind === "enchant" ) {
+      const effectId = randomId();
+      effects.push({ _id: effectId, type: "enchantment", name: String(fields.name ?? "").trim(), transfer: false, disabled: false });
+      activity.restrictions = { allowMagical: true, categories: [], properties: [], type: "weapon" };
+      activity.enchant = {};
+      activity.effects = [{ _id: effectId, riders: { activity: [], effect: [], item: [] } }];
     }
     if ( a.kind === "heal" ) {
       const healScaling = ((fields.scaling?.mode === "slot") && (fields.scaling.what === "healing")) ? fields.scaling : null;

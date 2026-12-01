@@ -669,5 +669,6 @@
   "DHB.Existant.Etat.checking": "« {name} » existe déjà ici — vérification de son automatisation…",
   "DHB.Existant.Etat.exists": "« {name} » existe déjà ici, mais DAS ne l'automatise pas encore : le créer ci-dessous ajoute l'automatisation.",
   "DHB.Existant.Etat.new": "Nouveau : rien ne s'appelle « {name} » ici pour l'instant.",
-  "DHB.Coller.Note.weaponAttack": "Ce sort fait une attaque avec l'arme du lanceur : aucune attaque n'est construite depuis le texte (ce serait une attaque de sort, ce qui est faux). L'objet garde sa description ; les règles de DAS pour ce sort, ou vous, lui donnent son attaque."
+  "DHB.Coller.Note.weaponAttack": "Ce sort fait une attaque avec l'arme du lanceur : il est construit comme dnd5e construit Coup au but, un enchantement de votre arme, pas une attaque de sort. Les règles de DAS pour ce sort donnent l'attaque et ses effets ; sans elles, le MJ joue le reste à la main.",
+  "DHB.Coller.Activite.enchant": "Attaque avec votre propre arme"
 }

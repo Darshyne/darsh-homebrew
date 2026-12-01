@@ -669,5 +669,6 @@
   "DHB.Existant.Etat.checking": "« {name} » is already here — checking whether DAS automates it…",
   "DHB.Existant.Etat.exists": "« {name} » is already here, but DAS does not automate it yet: creating it below adds the automation.",
   "DHB.Existant.Etat.new": "New: nothing called « {name} » here yet.",
-  "DHB.Coller.Note.weaponAttack": "This spell makes an attack with the caster's own weapon: no attack is built from the text (it would be a spell attack, which is wrong). The item keeps its description; DAS rules for this spell, or you, give it its attack."
+  "DHB.Coller.Note.weaponAttack": "This spell makes an attack with the caster's own weapon: it is built the way dnd5e builds True Strike, an enchantment of your weapon, not a spell attack. DAS's rules for this spell give the attack and its effects; without them, the GM plays the rest by hand.",
+  "DHB.Coller.Activite.enchant": "Attack with your own weapon"
 }

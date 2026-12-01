@@ -72,7 +72,10 @@ export default {
     const draftRead = await hb("lire", { uuid: created.uuid });
     const types = draftRead.draft.proposals.filter(p => p.checked).map(p => p.type).sort();
     ctx.expect(types.join() === "forcedMove,outcomeStatus", `ticked proposals: ${types.join(", ")}`);
-    ctx.expect(draftRead.draft.gaps.some(g => g.gap === "noBrick" && g.kind === "willinglyMoves"), `"willingly moves" is listed as having no brick (${JSON.stringify(draftRead.draft.gaps.map(g => g.kind))})`);
+    // "willingly moves" is never hidden: listed as having no brick, or — once the engine has one — proposed unticked (the text gives no
+    // distance nor dice: the GM fills them in).
+    const willing = draftRead.draft.gaps.some(g => g.kind === "willinglyMoves") || draftRead.draft.proposals.some(p => p.kinds.includes("willinglyMoves") && !p.checked);
+    ctx.expect(willing, `"willingly moves" is listed (${JSON.stringify(draftRead.draft.gaps.map(g => g.kind))}, ${JSON.stringify(draftRead.draft.proposals.map(p => `${p.type}:${p.checked}`))})`);
     ctx.expect(draftRead.draft.fingerprint === read.fingerprint, "the item's text has the fingerprint of the pasted text");
     const window = await hb("brouillonFenetre", { identifier: ID });
     ctx.expect(/willingly moves/.test(window.texte ?? "") && (window.recettes ?? []).length === 2, "the creator shows the draft: two recipes set, the gap listed");

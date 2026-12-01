@@ -71,7 +71,9 @@ describe("a draft: what the reader proposed, as recipes the GM ticks", () => {
     const gust = draft("gust-of-wind");
     expect(gust.gaps.find(g => g.gap === "noBrick")).toMatchObject({ kind: "laterTurnsAction", key: null });
     const odd = draftFrom(readText({ html: "<p>The target takes 2d6 Fire damage if it willingly moves. Its shadow turns blue while it can't sing.</p>" }), { catalogue: RECIPES });
-    expect(odd.gaps.map(g => g.kind)).toEqual(["willinglyMoves"]);
+    // With a willing-move recipe in the catalogue, it is a proposal (ticked: distance and damage were read); without, a gap.
+    if ( RECIPES.moveDamage ) expect(odd.proposals.find(p => p.kinds.includes("willinglyMoves"))).toBeTruthy();
+    else expect(odd.gaps.map(g => g.kind)).toEqual(["willinglyMoves"]);
     expect(odd.unread).toEqual(["Its shadow turns blue while it can't sing."]);
     expect(odd.native.map(n => n.kind)).toEqual(["damage"]);
     for ( const g of [...moon.gaps, ...gust.gaps, ...odd.gaps] ) expect(GAP_KINDS).toContain(g.gap);
@@ -276,14 +278,20 @@ describe("a pasted spell that attacks with the caster's weapon (invented text, t
     "This spell's damage increases when you reach certain levels. At 5th level, the melee attack deals an extra 1d8 fire damage to the target on a hit, and the damage the target takes for moving increases to 2d8."
   ].join("\n");
 
-  it("is a cantrip of evocation named right, with no spell attack and the reason said", () => {
+  it("is a cantrip of evocation named right, built as True Strike is (an enchantment of the caster's weapon), with the reason said", () => {
     const reading = readText({ text: TEXT });
     if ( !reading.statements.attacks[0]?.weapon ) return;   // an engine whose reader does not mark weapon attacks yet
     const { fields, notes } = fieldsFrom(reading);
-    expect(fields).toMatchObject({ name: "Ember Rebuke", level: 0, school: "evo", activity: { kind: "none" } });
+    expect(fields).toMatchObject({ name: "Ember Rebuke", level: 0, school: "evo", activity: { kind: "enchant" } });
     expect(notes).toContain("weaponAttack");
-    const data = itemDataFrom(fields, { description: "", randomId: () => "abcdefghijklmnop" });
-    expect(data.system.activities).toBeUndefined();
+    let n = 0;
+    const data = itemDataFrom(fields, { description: "", randomId: () => `enchantid${String(++n).padStart(7, "0")}` });
+    const [activity] = Object.values(data.system.activities);
+    expect(Object.keys(data.system.activities)).toHaveLength(1);
+    expect(activity).toMatchObject({ type: "enchant", restrictions: { type: "weapon", allowMagical: true }, enchant: {} });
+    expect(activity._id).toMatch(/^[A-Za-z0-9]{16}$/);
+    expect(activity.attack).toBeUndefined();
+    expect(data.effects).toEqual([{ _id: activity.effects[0]._id, type: "enchantment", name: "Ember Rebuke", transfer: false, disabled: false }]);
     expect(data.system.level).toBe(0);
   });
 
