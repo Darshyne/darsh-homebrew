@@ -214,12 +214,12 @@ span.dhb-mark-guess { color: var(--das-warn, var(--color-level-warning, #c90)); 
 
 /* Compact list: dnd5e's items-list, with the library's columns. */
 .dhb-library .items-list { flex: none; }
-.dhb-library .items-section .dhb-col-origin { width: 150px; justify-content: flex-start; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.dhb-library .items-section .dhb-col-origin { width: 130px; justify-content: flex-start; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .dhb-library .items-section .dhb-col-state { width: 120px; }
 .dhb-library .items-section .dhb-col-auto { width: 110px; font-size: var(--font-size-11); justify-content: flex-start; }
-.dhb-library .items-section .dhb-col-date { width: 80px; font-size: var(--font-size-11); }
-.dhb-library .items-section .dhb-col-controls { width: 140px; justify-content: flex-end; border: none; padding: 0 4px 0 0; }
-.dhb-library .items-section .items-header h3.item-name { gap: 6px; }
+.dhb-library .items-section .dhb-col-date { width: 92px; font-size: var(--font-size-11); white-space: nowrap; }
+.dhb-library .items-section .dhb-col-controls { width: 170px; flex: none; justify-content: flex-end; border: none; padding: 0 4px 0 0; }
+.dhb-library .items-section .items-header h3.item-name { gap: 6px; flex-wrap: wrap; white-space: nowrap; }
 .dhb-library .dhb-lib-row { border-left: 4px solid var(--dhb-state); }
 .dhb-library .dhb-lib-row:nth-child(even) { background: var(--das-accent-soft); }
 .dhb-library .dhb-lib-row .gold-icon { --gold-icon-size: 32px; }
