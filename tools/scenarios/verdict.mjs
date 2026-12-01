@@ -68,7 +68,7 @@ export default {
     ctx.expect(/tested|testée/.test(detail.texte), "the caveat: declared, not tested");
     ctx.expect(/^Homebrew — /.test(detail.titre ?? "") && !/verdict/i.test(`${detail.titre} ${detail.texte}`),
       `the window is "Homebrew — <name>", no "verdict" a GM can read (${detail.titre})`);
-    ctx.expect(!detail.modifier && /Not a Homebrew creation|Pas une création Homebrew/.test(detail.texte),
+    ctx.expect(!detail.modifier && /Not a Homebrew creation|Pas une création Homebrew/i.test(detail.texte),
       "an item that is not a creation: one line says so, no \"Edit the automation\"");
     const advanced = await hb("verdictFenetre", { uuid, itemId: shipped.id, avance: true });
     await hb("fermer");
@@ -94,8 +94,8 @@ export default {
     const created = await hb("creer", { sourceUuid: "Compendium.dnd5e.spells24.Item.phbsplThunderwav", name: "Door Wave", identifier: CREATION, base: null });
     ctx.restore(() => hb("retirer", { identifier: CREATION, deleteItem: true }).catch(() => {}));
     const own = await hb("verdictFenetre", { uuid: created });
-    ctx.expect(own.modifier === true && /Edit the automation|Modifier l'automatisation/.test(own.texte ?? "")
-      && !/Not a Homebrew creation|Pas une création Homebrew/.test(own.texte ?? ""), "a creation: its Homebrew window offers \"Edit the automation\"");
+    ctx.expect(own.modifier === true && /Edit the automation|Modifier l'automatisation/i.test(own.texte ?? "")
+      && !/Not a Homebrew creation|Pas une création Homebrew/i.test(own.texte ?? ""), "a creation: its Homebrew window offers \"Edit the automation\"");
     await hb("fermer");
     await hb("retirer", { identifier: CREATION, deleteItem: true });
 
