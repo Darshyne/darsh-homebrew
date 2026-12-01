@@ -1,7 +1,10 @@
 /* DAS · Homebrew — créateur. Couleurs reprises des variables du cœur V14, pour suivre le thème clair ou sombre. */
 .dhb-creator .window-content { padding: 0; }
 .dhb-body { display: flex; flex-direction: column; height: 100%; }
-.dhb-step { flex: 1; overflow-y: auto; padding: 0.75rem 1rem; display: flex; flex-direction: column; gap: 0.6rem; }
+.dhb-step { flex: 1; min-height: 0; overflow-y: auto; padding: 0.75rem 1rem; display: flex; flex-direction: column; gap: 0.6rem; }
+/* The step scrolls; its blocks keep their own height. Without this, a flex column shrinks a tall block (the review columns,
+   the reading panel) below its content, and what overflows is drawn over the next block instead of scrolling. */
+.dhb-step > * { flex-shrink: 0; }
 .dhb-step h3 { margin: 0; border-bottom: 1px solid var(--das-line, var(--color-border, #7a7971)); }
 
 .dhb-steps { display: flex; gap: 0.25rem; margin: 0; padding: 0.5rem 1rem; list-style: none; border-bottom: 1px solid var(--das-line, var(--color-border, #7a7971)); }
@@ -109,7 +112,7 @@ td.dhb-verdict-data { color: var(--das-warn, var(--color-level-warning, #c90)); 
 .dhb-paste-text { width: 100%; min-height: 16rem; resize: vertical; font-family: inherit; }
 .dhb-paste-options { display: flex; gap: 1.5rem; flex-wrap: wrap; }
 .dhb-review { gap: 0.5rem; }
-.dhb-review-columns { display: grid; grid-template-columns: 1fr 1fr; gap: 0.75rem; min-height: 0; }
+.dhb-review-columns { display: grid; grid-template-columns: repeat(auto-fit, minmax(18rem, 1fr)); gap: 0.75rem; align-items: start; }
 .dhb-review-text, .dhb-review-fields { display: flex; flex-direction: column; gap: 0.35rem; min-width: 0; }
 .dhb-pasted { border: 1px solid var(--das-line, var(--color-border, #7a7971)); border-radius: 6px; padding: 0.5rem; overflow-y: auto; max-height: 26rem; line-height: 1.5; opacity: 0.9; }
 .dhb-pasted mark, .dhb-review-text mark { color: inherit; border-radius: 3px; padding: 0 0.1rem; }
