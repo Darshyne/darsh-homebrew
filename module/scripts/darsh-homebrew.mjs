@@ -4,7 +4,7 @@
  * Requiert le moteur `dnd5e-combat` et ne passe que par son API publique (adapter/engine.mjs) ; le moteur ne connaît pas ce
  * module et tourne sans lui.
  */
-import { MODULE_ID, loc } from "./shared.mjs";
+import { MODULE_ID, loc, DAS_ENTRY, dasEntriesLast } from "./shared.mjs";
 import { registerSettings, readStore } from "./adapter/store.mjs";
 import { install, homebrewPack } from "./adapter/compendium.mjs";
 import { registerRegistry, refresh, currentTable, packProblems } from "./runtime/registry.mjs";
@@ -110,10 +110,29 @@ Hooks.once("ready", () => {
         return { supported: engine.verdictSupported(), items: items.map(item => ({ id: item.id, name: item.name, verdict: engine.verdictOf(item) })) };
       },
       /** Opens the verdict window on a document (uuid), optionally on one item of the actor, and returns its text. */
+      /**
+       * Opens the verdict window on a document (uuid), optionally on one item of the actor, and returns its text — for an actor's
+       * list, once every item was read (at most 6 s).
+       */
       verdictFenetre: async ({ uuid, itemId=null }) => {
         const app = await VerdictWindow.open(await fromUuid(uuid));
         if ( itemId && app ) { app.itemId = itemId; await app.render(); }
-        return { id: app?.id ?? null, texte: app?.element?.innerText ?? null };
+        for ( let i = 0; app && !itemId && (app.subject?.documentName === "Actor") && !app.assessed && (i < 120); i++ ) {
+          await new Promise(resolve => setTimeout(resolve, 50));
+        }
+        await new Promise(resolve => setTimeout(resolve, 50));
+        return { id: app?.id ?? null, texte: app?.element?.innerText ?? null, assessed: app?.assessed ?? null };
+      },
+      /** The first actor of the world with an item of this verdict status (`engine`…): `{ uuid, name, item: { id, name, handled } }`, or null. */
+      verdictCherche: ({ status="engine", type="npc" }={}) => {
+        for ( const actor of game.actors ) {
+          if ( type && (actor.type !== type) ) continue;
+          for ( const item of actor.items ) {
+            const verdict = engine.verdictOf(item);
+            if ( verdict?.status === status ) return { uuid: actor.uuid, name: actor.name, item: { id: item.id, name: item.name, handled: verdict.handled ?? [] } };
+          }
+        }
+        return null;
       },
       // --- Reading texts (Homebrew ++ lot 4) ---------------------------------------------------------------------------------------
       /** The draft of an item's text (uuid), read now: `{ draft, status, source }`, or null with an engine that cannot read. */
@@ -259,11 +278,11 @@ Hooks.once("ready", () => {
 Hooks.on("getHeaderControlsItemSheet5e", (app, controls) => {
   if ( !game.user.isGM ) return;
   // What DAS reads for this item, whatever it is (engine with `api.content.verdict`).
-  if ( engine.verdictSupported() ) controls.push({ icon: "fa-solid fa-magnifying-glass", label: loc("Verdict.Bouton"), action: "dhbVerdict",
+  if ( engine.verdictSupported() ) controls.push({ icon: `fa-solid fa-magnifying-glass ${DAS_ENTRY}`, label: loc("Verdict.Bouton"), action: "dhbVerdict",
     onClick: () => VerdictWindow.open(app.document) });
   const identifier = reader.creationIdOf(app.document);
   if ( !identifier ) return;
-  controls.push({ icon: "fa-solid fa-flask", label: loc("Fiche.Automatisation"), action: "dhbAutomation",
+  controls.push({ icon: `fa-solid fa-flask ${DAS_ENTRY}`, label: loc("Fiche.Automatisation"), action: "dhbAutomation",
     onClick: () => Creator.open(identifier) });
 });
 
@@ -272,9 +291,15 @@ Hooks.on("getHeaderControlsItemSheet5e", (app, controls) => {
 // hook for every class of the chain (client/applications/api/application.mjs, `#callHooks`).
 Hooks.on("getHeaderControlsBaseActorSheet", (app, controls) => {
   if ( !game.user.isGM || !engine.verdictSupported() ) return;
-  controls.push({ icon: "fa-solid fa-magnifying-glass", label: loc("Verdict.BoutonActeur"), action: "dhbVerdict",
+  controls.push({ icon: `fa-solid fa-magnifying-glass ${DAS_ENTRY}`, label: loc("Verdict.BoutonActeur"), action: "dhbVerdict",
     onClick: () => VerdictWindow.open(app.document) });
 });
+
+// The DAS entries at the bottom of every header menu. The core calls `getHeaderControls<Class>` from the sheet's own class up to
+// `ApplicationV2`, the last of the chain (`#callHooks`), so this runs after the hooks of the sheet classes; registered at `ready`,
+// it also runs after the `ApplicationV2` hooks other modules register while loading (DAS · Loot adds its shop entries on
+// `ActorSheetV2`, after ours on `BaseActorSheet`).
+Hooks.once("ready", () => Hooks.on("getHeaderControlsApplicationV2", (app, controls) => dasEntriesLast(controls)));
 
 // Bouton « Créer » dans le répertoire des items (`.header-actions`, templates/sidebar/directory/header.hbs:4).
 Hooks.on("renderItemDirectory", (app, html) => {

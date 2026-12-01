@@ -31,3 +31,19 @@ export const option = (value, label, selected) => `<option value="${escape(value
 
 /** The localized label of a CONFIG entry: a key, or an object with `label` or `name`. */
 export const labelOf = entry => game.i18n.localize((typeof entry === "string") ? entry : (entry?.label ?? entry?.name ?? ""));
+
+/**
+ * The class that marks a DAS entry of a sheet's header menu: added to the entry's icon (a header control has no class of its own:
+ * client/applications/api/application.mjs `_headerControlContextEntries` passes only label, icon and onClick), it gives the entry
+ * the DAS pink (styles/darsh-homebrew.css) and lets `dasEntriesLast` put it at the bottom of the menu.
+ */
+export const DAS_ENTRY = "das-entry";
+
+/** Moves the DAS entries of a header menu to its end, in their own order (the others keep theirs). */
+export function dasEntriesLast(controls) {
+  if ( !Array.isArray(controls) ) return;
+  const das = controls.filter(c => String(c?.icon ?? "").split(/\s+/).includes(DAS_ENTRY));
+  if ( !das.length ) return;
+  const others = controls.filter(c => !das.includes(c));
+  controls.splice(0, controls.length, ...others, ...das);
+}

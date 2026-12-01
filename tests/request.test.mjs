@@ -182,5 +182,10 @@ describe("automation request: when it is offered", () => {
     expect(requestOffer({ status: "rules" }, { missing: [{ gap: "noBrick", kind: "push", key: null }] })).toBe("request");
     expect(requestOffer({ status: "rules" }, { missing: [], unread: 3 })).toBe("problem");
     expect(requestOffer(null)).toBe(null);
+    expect(requestOffer({ status: "engine" })).toBe("problem");
+    expect(requestOffer({ status: "data" }, null, { state: "dnd5eEnough" })).toBe("problem");
+    expect(requestOffer({ status: "data" }, { missing: [{ kind: "push" }] }, { state: "toAutomate" })).toBe("request");
+    expect(requestOffer({ status: "data" }, null, { state: "notEnglish" })).toBe("request");
+    expect(requestOffer({ status: "rules" }, null, { state: "automated" })).toBe("problem");
   });
 });

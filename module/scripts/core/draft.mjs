@@ -60,7 +60,7 @@ function defaults(recipe) {
  *     kinds: string[], fragments: string[], missing: string[]}>,
  *   gaps: Array<{gap: string, kind: string, key: string|null, fragment: string}>,
  *   native: Array<{kind: string, values: object, fragment: string, onItem: boolean}>,
- *   unread: string[]
+ *   unread: string[], hasText: boolean
  * }}
  *   `gaps`: mechanics understood that no recipe writes — `engineOnly` (the engine has a key for it), `noBrick` (nothing does it).
  *   `native`: statements dnd5e's data holds (save, damage, area, duration…); `onItem`: the item already carries one.
@@ -101,7 +101,8 @@ export function draftFrom(reading, { catalogue={} }={}) {
     language: { read: reading?.language?.language ?? "unknown", sure: !!reading?.language?.sure, rules: reading?.language?.rules ?? null,
       rulesRead: !!reading?.language?.rulesRead },
     markup: list(reading?.markup), warnings: list(reading?.warnings),
-    proposals, gaps, native, unread: list(reading?.unread).map(u => u.fragment ?? String(u))
+    proposals, gaps, native, unread: list(reading?.unread).map(u => u.fragment ?? String(u)),
+    hasText: (typeof reading?.text === "string") && !!reading.text.trim()
   };
 }
 

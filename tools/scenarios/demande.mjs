@@ -71,9 +71,12 @@ export default {
       "the search sends the identifier, not the item's name");
 
     // --- The window: preview, then what GitHub answered --------------------------------------------------------------
+    // The window reads the text of an item with no rule when it shows it: its request carries that reading (codes, a count).
+    const shown = (await hb("demande", { uuid, lire: true })) ?? request;
     const none = await hb("demandeFenetre", { uuid, reponse: { items: [] } });
     ctx.expect(none?.offer === "request", `the window offers "Request this automation" (${none?.offer})`);
-    ctx.expect(none.apercu === `${request.title}\n\n${request.body}`, "the preview shows exactly the text that will be sent");
+    ctx.expect(none.apercu === `${shown.title}\n\n${shown.body}`, "the preview shows exactly the text that will be sent");
+    ctx.expect(/(?:To automate|À automatiser)\b/.test(none.texte ?? ""), "the made-up spell asks for something no rule covers: To automate");
     ctx.expect(/never included|jamais inclus/.test(none.texte), "the window says the description is never included");
     ctx.expect(none.check?.state === "none" && /No open request|Aucune demande ouverte/.test(none.texte), "no open issue: said so");
     ctx.expect(/Discord/.test(none.texte), "the DAS Discord link is beside it");

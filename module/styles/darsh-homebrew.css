@@ -82,10 +82,22 @@
 .dhb-verdict-head { display: flex; align-items: center; gap: 0.5rem; }
 .dhb-verdict-head h3 { flex: 1; margin: 0; }
 .dhb-verdict-status { margin: 0; padding: 0.4rem 0.6rem; border-left: 4px solid var(--das-line, var(--color-border, #7a7971)); }
-.dhb-verdict-status.dhb-verdict-rules { border-left-color: var(--das-ok, var(--color-level-success, #393)); }
-.dhb-verdict-status.dhb-verdict-data { border-left-color: var(--das-warn, var(--color-level-warning, #c90)); }
-td.dhb-verdict-rules { color: var(--das-ok, var(--color-level-success, #393)); }
-td.dhb-verdict-data { color: var(--das-warn, var(--color-level-warning, #c90)); }
+.dhb-verdict-status p { margin: 0.1rem 0; }
+.dhb-verdict-status ul { margin: 0.2rem 0 0.1rem; }
+/* The GM's question "something left to do?": green when nothing is, amber when something is, grey when DAS cannot tell. */
+.dhb-verdict-status.dhb-verdict-automated, .dhb-verdict-status.dhb-verdict-dnd5eEnough { border-left-color: var(--das-ok, var(--color-level-success, #393)); }
+.dhb-verdict-status.dhb-verdict-toAutomate { border-left-color: var(--das-warn, var(--color-level-warning, #c90)); }
+td.dhb-verdict-automated, td.dhb-verdict-dnd5eEnough, .dhb-verdict-count.dhb-verdict-automated, .dhb-verdict-count.dhb-verdict-dnd5eEnough { color: var(--das-ok, var(--color-level-success, #393)); }
+td.dhb-verdict-toAutomate, .dhb-verdict-count.dhb-verdict-toAutomate { color: var(--das-warn, var(--color-level-warning, #c90)); font-weight: bold; }
+td.dhb-verdict-unrecognised, td.dhb-verdict-notEnglish, td.dhb-verdict-noText, td.dhb-verdict-notRead { opacity: 0.8; font-style: italic; }
+.dhb-verdict-counts { display: flex; flex-wrap: wrap; gap: 0.3rem 0.9rem; margin: 0.2rem 0 0.4rem; }
+.dhb-verdict-table { table-layout: fixed; }
+.dhb-verdict-table .dhb-col-name { width: 42%; }
+.dhb-verdict-table .dhb-col-state { width: 26%; }
+.dhb-verdict-table .dhb-col-detail { width: 32%; }
+.dhb-verdict-table td { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.dhb-verdict-progress { margin: 0.4rem 0 0.2rem; }
+.dhb-verdict progress { width: 100%; }
 .dhb-verdict-redundant { text-decoration: line-through; opacity: 0.65; }
 .dhb-verdict-row { cursor: pointer; }
 .dhb-verdict-row:hover td { text-decoration: underline; }
@@ -134,3 +146,7 @@ span.dhb-mark-guess { color: var(--das-warn, var(--color-level-warning, #c90)); 
 .dhb-request-found { border-left: 4px solid var(--das-warn, var(--color-level-warning, #c90)); padding-left: 0.5rem; }
 .dhb-request-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 0.6rem; }
 .dhb-request-small, .dhb-request-discord { font-size: var(--font-size-12, 0.8rem); cursor: pointer; text-decoration: underline; }
+
+/* DAS entries of a sheet's header menu (shared.mjs DAS_ENTRY): the DAS pink of the suite's website (#ff4d8d), at the bottom. */
+#context-menu .context-item:has(> i.das-entry) { color: #ff4d8d; }
+#context-menu .context-item:has(> i.das-entry) i { color: inherit; }

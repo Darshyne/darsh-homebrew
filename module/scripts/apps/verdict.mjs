@@ -3,12 +3,12 @@
  * It says what is declared, never that it was played. All the logic is in core/verdict.mjs and the engine's `api.content.verdict`;
  * here, only the display and the clicks.
  */
-import { MODULE_ID, loc, escape } from "../shared.mjs";
+import { MODULE_ID, loc, engineLoc, escape } from "../shared.mjs";
 import { verdictOf, verdictSupported, readerSupported } from "../adapter/engine.mjs";
 import { draftOfItem, creationIdOf, sourceTextChanged } from "../runtime/reader.mjs";
 import { draftPanel } from "./reading-panel.mjs";
 import { Creator } from "./creator.mjs";
-import { describeVerdict, summarizeActor } from "../core/verdict.mjs";
+import { describeVerdict, summarizeActor, assessItem, ASSESSMENTS } from "../core/verdict.mjs";
 import { listPacks } from "../runtime/packs.mjs";
 import { requestBlock, REQUEST_ACTIONS } from "./request.mjs";
 
@@ -20,6 +20,21 @@ function activityLabel(type) {
   const label = CONFIG.DND5E?.activityTypes?.[type]?.label;
   return label ? game.i18n.localize(label) : type;
 }
+
+/** The label of a mechanic the reader names (DAS · Core's `Lecture.Mecanique.*`), or its code with an older engine. */
+function mechanicLabel(kind) {
+  const label = engineLoc(`Lecture.Mecanique.${kind}`);
+  return label.startsWith("DND5ECOMBAT.") ? kind : label;
+}
+
+/** What DAS · Core handles in its own code (`Verdict.Gere.*` of DAS · Core), or the code. */
+function handledLabel(code) {
+  const label = engineLoc(`Verdict.Gere.${code}`);
+  return label.startsWith("DND5ECOMBAT.") ? code : label;
+}
+
+/** Items read per pause while the list of an actor is assessed: the window stays responsive and shows its progress. */
+const BATCH = 4;
 
 /** Who brings a layer, for the GM: a pack by its title, a module by its title. */
 function originLabel({ kind, id }) {
@@ -35,8 +50,15 @@ export class VerdictWindow extends ApplicationV2 {
     this.subject = options.document;
     /** An item of the actor opened from the list, or null. */
     this.itemId = null;
-    /** Lot 4 — the readings asked for in this window, by item uuid. Read on demand, never by opening the window. */
+    /**
+     * The readings of item texts made in this window, by item uuid: when an item with no rule is shown (to tell whether
+     * something is left to do), and again on "Read again". Never stored, never applied.
+     */
     this.readings = new Map();
+    /** The assessed list of an actor's items: null until every item was read (see `#assessActor`). */
+    this.assessed = null;
+    /** Progress of that reading: `{ done, total }`. */
+    this.progress = null;
   }
 
   static DEFAULT_OPTIONS = {
@@ -75,6 +97,7 @@ export class VerdictWindow extends ApplicationV2 {
     const root = document.createElement("div");
     root.className = "dhb-body";
     const item = this.#item;
+    if ( item ) this.#readIfNeeded(item);
     root.innerHTML = `<div class="dhb-step">${item ? this.#itemView(item) : this.#actorView()}
       <p class="dhb-hint dhb-verdict-caveat"><i class="fa-solid fa-circle-info"></i> ${escape(loc("Verdict.Reserve"))}</p></div>`;
     return root;
@@ -84,13 +107,33 @@ export class VerdictWindow extends ApplicationV2 {
     content.replaceChildren(result);
   }
 
-  #status(view) {
-    return `<p class="dhb-verdict-status dhb-verdict-${view.status}">${escape(loc(`Verdict.Statut.${view.status}`))}</p>`;
+  /** An item with no rule is read once when it is shown: its text tells whether something is left to do. */
+  #readIfNeeded(item) {
+    if ( this.readings.has(item.uuid) || !readerSupported() ) return;
+    const view = describeVerdict(verdictOf(item), CONTEXT);
+    if ( !view || ["rules", "engine"].includes(view.status) ) return;
+    const read = draftOfItem(item);
+    if ( read ) this.readings.set(item.uuid, read);
+  }
+
+  /** The answer to "is there something left to do?": its label, what it means, and the mechanics not automated. */
+  #status(assessment) {
+    const state = assessment?.state ?? "notRead";
+    const missing = (assessment?.missing ?? []).map(kind => `<li>${escape(mechanicLabel(kind))}</li>`).join("");
+    const unread = (assessment?.unread && (state !== "automated"))
+      ? `<p class="dhb-hint">${escape(loc("Verdict.NonComprises", { count: assessment.unread }))}</p>` : "";
+    return `<div class="dhb-verdict-status dhb-verdict-${state}">
+        <p><strong>${escape(loc(`Verdict.Etat.${state}`))}</strong> — ${escape(loc(`Verdict.EtatAide.${state}`))}</p>
+        ${missing ? `<ul class="dhb-reasons">${missing}</ul>` : ""}${unread}
+      </div>`;
   }
 
   #itemView(item) {
     const view = describeVerdict(verdictOf(item), CONTEXT);
     if ( !view ) return `<p class="dhb-warn">${escape(loc("Verdict.MoteurAncien"))}</p>`;
+    const assessment = assessItem(view, this.readings.get(item.uuid) ?? null);
+    const handled = view.handled.length
+      ? `<h4>${escape(loc("Verdict.GereParCore"))}</h4><ul class="dhb-reasons">${view.handled.map(code => `<li>${escape(handledLabel(code))}</li>`).join("")}</ul>` : "";
     const back = (this.subject.documentName === "Actor")
       ? `<button type="button" class="dhb-icon" data-action="back" title="${escape(loc("Verdict.Retour"))}"><i class="fa-solid fa-arrow-left"></i></button>` : "";
     const identifier = view.identifier
@@ -109,10 +152,11 @@ export class VerdictWindow extends ApplicationV2 {
       ? view.activities.map(a => `${escape(activityLabel(a.type))} × ${a.count}`).join(", ") : escape(loc("Verdict.AucuneActivite"));
     return `<header class="dhb-verdict-head">${back}<h3>${escape(item.name)}</h3>
         <button type="button" class="dhb-icon" data-action="sheet" title="${escape(loc("Verdict.OuvrirFiche"))}"><i class="fa-solid fa-up-right-from-square"></i></button></header>
+      ${this.#status(assessment)}
       <p>${escape(loc("Verdict.Identifiant"))} ${identifier}</p>
-      ${this.#status(view)}
       ${notes}
       ${unresolved ? `<ul class="dhb-reasons">${unresolved}</ul>` : ""}
+      ${handled}
       ${origins ? `<h4>${escape(loc("Verdict.Regles"))}</h4>${origins}` : ""}
       <h4>${escape(loc("Verdict.Donnees"))}</h4>
       <p>${activities}${view.effects ? ` · ${escape(loc("Verdict.Effets", { count: view.effects }))}` : ""}</p>
@@ -136,17 +180,64 @@ export class VerdictWindow extends ApplicationV2 {
 
   #actorView() {
     const items = Array.from(this.subject?.items ?? []);
-    const { counts, rows } = summarizeActor(items.map(item => ({ id: item.id, name: item.name, verdict: verdictOf(item) })), CONTEXT);
-    const lines = rows.map(({ id, name, view }) => `<tr class="dhb-verdict-row" data-action="item" data-item="${escape(id)}">
-        <td>${escape(name)}</td>
-        <td class="dhb-verdict-${view.status}">${escape(loc(`Verdict.Court.${view.status}`))}</td>
-        <td class="dhb-hint">${escape(view.origins.map(originLabel).join(", "))}</td>
-      </tr>`).join("");
+    if ( !this.assessed ) {
+      if ( !this.progress ) this.#assessActor(items);
+      const { done=0, total=items.length } = this.progress ?? {};
+      return `<h3>${escape(this.subject?.name ?? "")}</h3>
+        <p class="dhb-verdict-progress"><i class="fa-solid fa-spinner fa-spin"></i> <span>${escape(loc("Verdict.Lecture", { done, total }))}</span></p>
+        <progress max="${total}" value="${done}"></progress>`;
+    }
+    const { counts, hidden, rows } = this.assessed;
+    const lines = rows.map(({ id, name, view, assessment }) => {
+      const detail = this.#detail(view, assessment);
+      return `<tr class="dhb-verdict-row" data-action="item" data-item="${escape(id)}">
+        <td class="dhb-verdict-name">${escape(name)}</td>
+        <td class="dhb-verdict-state dhb-verdict-${assessment.state}" data-tooltip="${escape(loc(`Verdict.EtatAide.${assessment.state}`))}">${escape(loc(`Verdict.Etat.${assessment.state}`))}</td>
+        <td class="dhb-hint dhb-verdict-detail"${detail.full ? ` data-tooltip="${escape(detail.full)}"` : ""}>${escape(detail.short)}</td>
+      </tr>`;
+    }).join("");
+    const summary = ASSESSMENTS.filter(state => counts[state])
+      .map(state => `<span class="dhb-verdict-count dhb-verdict-${state}">${escape(loc("Verdict.CompteEtat", { label: loc(`Verdict.Etat.${state}`), count: counts[state] }))}</span>`).join("");
     return `<h3>${escape(this.subject?.name ?? "")}</h3>
-      <p>${escape(loc("Verdict.Compte", { rules: counts.rules, data: counts.data, none: counts.none }))}</p>
-      ${lines ? `<table class="dhb-summary dhb-verdict-table"><thead><tr><th>${escape(loc("Verdict.Colonne.Objet"))}</th>
-        <th>${escape(loc("Verdict.Colonne.Statut"))}</th><th>${escape(loc("Verdict.Colonne.Origine"))}</th></tr></thead><tbody>${lines}</tbody></table>`
+      <p class="dhb-verdict-counts">${summary}</p>
+      ${hidden ? `<p class="dhb-hint">${escape(loc("Verdict.Caches", { count: hidden }))}</p>` : ""}
+      ${lines ? `<table class="dhb-summary dhb-verdict-table"><colgroup><col class="dhb-col-name"><col class="dhb-col-state"><col class="dhb-col-detail"></colgroup>
+        <thead><tr><th>${escape(loc("Verdict.Colonne.Objet"))}</th>
+        <th>${escape(loc("Verdict.Colonne.Statut"))}</th><th>${escape(loc("Verdict.Colonne.Detail"))}</th></tr></thead><tbody>${lines}</tbody></table>`
         : `<p>${escape(loc("Verdict.RienAListe"))}</p>`}`;
+  }
+
+  /** The third column: who brings the rules, what DAS · Core handles, or what is not automated — short, the whole in a tooltip. */
+  #detail(view, assessment) {
+    let parts = [];
+    if ( assessment.state === "toAutomate" ) parts = assessment.missing.map(mechanicLabel);
+    else if ( view.origins.length ) parts = view.origins.map(originLabel);
+    else if ( view.handled.length ) parts = view.handled.map(handledLabel);
+    if ( !parts.length ) return { short: "", full: "" };
+    const cut = text => (text.length > 30) ? `${text.slice(0, 29)}…` : text;
+    const short = (parts.length > 1) ? `${cut(parts[0])} +${parts.length - 1}` : cut(parts[0]);
+    const full = parts.join(" · ");
+    return { short, full: (full !== short) ? full : "" };
+  }
+
+  /** Reads the texts of an actor's items that have no rule, a few at a time, then shows the list. */
+  async #assessActor(items) {
+    this.progress = { done: 0, total: items.length };
+    const rows = [];
+    for ( const [index, item] of items.entries() ) {
+      this.#readIfNeeded(item);
+      rows.push({ id: item.id, name: item.name, verdict: verdictOf(item), read: this.readings.get(item.uuid) ?? null });
+      this.progress.done = index + 1;
+      if ( (index % BATCH) === (BATCH - 1) ) {
+        const label = this.element?.querySelector(".dhb-verdict-progress span");
+        if ( label ) label.textContent = loc("Verdict.Lecture", { done: this.progress.done, total: this.progress.total });
+        this.element?.querySelector("progress")?.setAttribute("value", String(this.progress.done));
+        await new Promise(resolve => setTimeout(resolve, 0));
+      }
+    }
+    this.assessed = summarizeActor(rows, CONTEXT);
+    this.progress = null;
+    if ( this.rendered ) this.render();
   }
 
   static #onItem(event, target) {
@@ -165,6 +256,7 @@ export class VerdictWindow extends ApplicationV2 {
     const read = draftOfItem(item);
     if ( !read ) return ui.notifications.warn(loc("Lecture.MoteurAncien"));
     this.readings.set(item.uuid, read);
+    this.assessed = null;
     this.render();
   }
 
