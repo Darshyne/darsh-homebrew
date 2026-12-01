@@ -9,7 +9,7 @@
  */
 import { MODULE_ID, loc, escape, option, labelOf } from "../shared.mjs";
 import { suggestIdentifier } from "../core/creations.mjs";
-import { PASTE_NATURE_KEYS, ACTIVITY_KINDS } from "../core/import.mjs";
+import { PASTE_NATURES, PASTE_NATURE_KEYS, ACTIVITY_KINDS } from "../core/import.mjs";
 import { homebrewPack } from "../adapter/compendium.mjs";
 import { readerSupported, statBlockSupported } from "../adapter/engine.mjs";
 import { identityProblems } from "../runtime/workshop.mjs";
