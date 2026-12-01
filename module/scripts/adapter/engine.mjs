@@ -171,3 +171,21 @@ export function readStatBlock(text, options) {
 export function readsText(input) {
   return content()?.readsText?.(input) ?? null;
 }
+
+/** Keys that repair data or remind the GM: an entry made only of them is not an automated item. */
+const NOT_RULES = ["dataFixes", "spellFixes", "gmAlert"];
+
+/**
+ * The rules DAS · Core reads under the identifier a name gives ("Booming Blade" → `booming-blade`), through an alias when a
+ * module registered one: `{ identifier, keys }`, or null when there are none. Reads the engine's tables only: nothing is loaded.
+ * @param {string} identifier
+ */
+export function rulesFor(identifier) {
+  const api = content();
+  if ( !identifier || !api?.shipped ) return null;
+  // `aliases()`: `{ source: { foreign identifier: engine identifier } }`.
+  const alias = Object.values(api.aliases?.() ?? {}).map(table => table?.[identifier]).find(Boolean);
+  const target = alias ?? identifier;
+  const keys = Object.keys(api.shipped[target] ?? {}).filter(k => !NOT_RULES.includes(k));
+  return keys.length ? { identifier: target, keys } : null;
+}

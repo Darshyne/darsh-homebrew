@@ -336,3 +336,9 @@ span.dhb-mark-guess { color: var(--das-warn, var(--color-level-warning, #c90)); 
 /* The pasted text stays in view while the features scroll by. */
 .dhb-creature .dhb-review-text { position: sticky; top: 0; }
 .dhb-creature .dhb-pasted { max-height: calc(100vh - 16rem); }
+
+/* The first line of the paste review: already automated, already here, or new (apps/paste.mjs). */
+.dhb-known { margin: 0; padding: 0.45rem 0.7rem; border-radius: 6px; border-left: 4px solid var(--das-line, var(--color-border, #7a7971)); font-weight: bold; }
+.dhb-known-automated { border-left-color: var(--das-ok, var(--color-level-success, #393)); }
+.dhb-known-exists { border-left-color: var(--das-warn, var(--color-level-warning, #c90)); }
+.dhb-known-new { border-left-color: var(--das-accent, var(--color-warm-2, #c60)); }

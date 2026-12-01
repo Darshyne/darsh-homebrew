@@ -664,5 +664,9 @@
   "DHB.Creature.Gere.legendaryResistance": "Legendary Resistance",
   "DHB.Creature.SortsTrouves": "Spells found in your compendiums, cast from this feature: {spells}.",
   "DHB.Creature.SortsAbsents": "Not found in your compendiums, left as text: {spells}.",
-  "DHB.Creature.Nature.spellcasting": "a spellcasting feature that casts its spells"
+  "DHB.Creature.Nature.spellcasting": "a spellcasting feature that casts its spells",
+  "DHB.Existant.Etat.automated": "Already automated by DAS: « {name} ». You don't need to create it again.",
+  "DHB.Existant.Etat.checking": "« {name} » is already here — checking whether DAS automates it…",
+  "DHB.Existant.Etat.exists": "« {name} » is already here, but DAS does not automate it yet: creating it below adds the automation.",
+  "DHB.Existant.Etat.new": "New: nothing called « {name} » here yet."
 }

@@ -664,5 +664,9 @@
   "DHB.Creature.Gere.legendaryResistance": "Résistance légendaire",
   "DHB.Creature.SortsTrouves": "Sorts trouvés dans vos compendiums, lancés depuis cette capacité : {spells}.",
   "DHB.Creature.SortsAbsents": "Absents de vos compendiums, laissés en texte : {spells}.",
-  "DHB.Creature.Nature.spellcasting": "une incantation qui lance ses sorts"
+  "DHB.Creature.Nature.spellcasting": "une incantation qui lance ses sorts",
+  "DHB.Existant.Etat.automated": "Déjà automatisé par DAS : « {name} ». Inutile de le recréer.",
+  "DHB.Existant.Etat.checking": "« {name} » existe déjà ici — vérification de son automatisation…",
+  "DHB.Existant.Etat.exists": "« {name} » existe déjà ici, mais DAS ne l'automatise pas encore : le créer ci-dessous ajoute l'automatisation.",
+  "DHB.Existant.Etat.new": "Nouveau : rien ne s'appelle « {name} » ici pour l'instant."
 }

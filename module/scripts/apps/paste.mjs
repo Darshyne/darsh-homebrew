@@ -11,7 +11,8 @@ import { MODULE_ID, loc, escape, option, labelOf } from "../shared.mjs";
 import { suggestIdentifier } from "../core/creations.mjs";
 import { PASTE_NATURES, PASTE_NATURE_KEYS, ACTIVITY_KINDS } from "../core/import.mjs";
 import { homebrewPack } from "../adapter/compendium.mjs";
-import { readerSupported, statBlockSupported } from "../adapter/engine.mjs";
+import { readerSupported, statBlockSupported, rulesFor } from "../adapter/engine.mjs";
+import { knownState } from "../core/known.mjs";
 import { identityProblems } from "../runtime/workshop.mjs";
 import { readPasted, createFromText } from "../runtime/reader.mjs";
 import { draftPanel, readingFacts, readingWarnings } from "./reading-panel.mjs";
@@ -88,6 +89,19 @@ export class PasteWindow extends ApplicationV2 {
     const hits = lookUp({ name: f.name, documentName: "Item", types: type ? [type] : null }).hits;
     if ( hits.length ) withVerdicts(hits).then(read => { if ( read && this.rendered ) this.render(); });
     return hits;
+  }
+
+  /**
+   * The first line of the review: already automated by DAS, already here but not automated, or new — one sentence, always shown.
+   * The rules DAS · Core ships under the name's identifier count even when no compendium holds the item.
+   */
+  #knownLine() {
+    const f = this.paste.fields;
+    if ( !f?.name?.trim() ) return "";
+    const { state, automated, identifier } = knownState({ hits: this.existing ?? [], coreRules: rulesFor(suggestIdentifier(f.name)) });
+    const icon = { automated: "fa-circle-check", checking: "fa-spinner fa-spin", exists: "fa-circle-half-stroke", new: "fa-circle-plus" }[state];
+    const names = automated.length ? automated.join(", ") : f.name;
+    return `<p class="dhb-known dhb-known-${state}"><i class="fa-solid ${icon}" inert></i> ${escape(loc(`Existant.Etat.${state}`, { name: names, identifier: identifier ?? "" }))}</p>`;
   }
 
   /* ------------------------------------------------------------------ */
@@ -177,6 +191,7 @@ export class PasteWindow extends ApplicationV2 {
     const blocked = problems.length || !homebrewPack() || (reading.nature === "creature");
     this.existing = this.#existing();
     return `<div class="dhb-step dhb-review">
+        ${this.#knownLine()}
         ${existingBlock(this.existing)}
         <div class="dhb-review-top">
           ${readingFacts(draft, { markup: true })}
