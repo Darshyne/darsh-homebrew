@@ -11,7 +11,7 @@ import { MODULE_ID, loc, escape, option, labelOf } from "../shared.mjs";
 import { suggestIdentifier } from "../core/creations.mjs";
 import { PASTE_NATURE_KEYS, ACTIVITY_KINDS } from "../core/import.mjs";
 import { homebrewPack } from "../adapter/compendium.mjs";
-import { readerSupported } from "../adapter/engine.mjs";
+import { readerSupported, statBlockSupported } from "../adapter/engine.mjs";
 import { identityProblems } from "../runtime/workshop.mjs";
 import { readPasted, createFromText } from "../runtime/reader.mjs";
 import { draftPanel, readingFacts, readingWarnings } from "./reading-panel.mjs";
@@ -102,7 +102,8 @@ export class PasteWindow extends ApplicationV2 {
         <textarea class="dhb-paste-text" data-state="text" rows="16" placeholder="${escape(loc("Coller.Exemple"))}">${escape(s.text)}</textarea>
         <div class="dhb-paste-options">
           <label>${escape(loc("Coller.Champ.nature"))} <select data-state="nature">${option("auto", loc("Coller.Auto"), s.nature === "auto")}
-            ${PASTE_NATURE_KEYS.map(n => option(n, loc(`Coller.Nature.${n}`), s.nature === n)).join("")}</select></label>
+            ${PASTE_NATURE_KEYS.map(n => option(n, loc(`Coller.Nature.${n}`), s.nature === n)).join("")}
+            ${statBlockSupported() ? option("creature", loc("Coller.Nature.creature"), s.nature === "creature") : ""}</select></label>
           <label>${escape(loc("Coller.Langue"))} <select data-state="language">${option("auto", loc("Coller.Auto"), s.language === "auto")}
             ${["en", "fr"].map(l => option(l, loc(`Lecture.Langue.${l}`), s.language === l)).join("")}</select></label>
         </div>
@@ -231,6 +232,11 @@ export class PasteWindow extends ApplicationV2 {
   #reread({ nature=null }={}) {
     const s = this.paste;
     const chosen = nature ?? ((s.nature === "auto") ? null : s.nature);
+    // A creature stat block (chosen, or recognized by DAS · Core): its own review, with the same text.
+    if ( statBlockSupported() && ((chosen === "creature") || (!chosen && (readPasted(s.text, { language: (s.language === "auto") ? null : s.language })?.reading?.nature === "creature"))) ) {
+      this.close();
+      return game.modules.get(MODULE_ID)?.api?.creature?.({ text: s.text });
+    }
     const result = readPasted(s.text, { language: (s.language === "auto") ? null : s.language, nature: chosen });
     if ( !result ) return ui.notifications.warn(loc("Lecture.MoteurAncien"));
     Object.assign(s, { result, fields: result.fields, step: "review", override: false });

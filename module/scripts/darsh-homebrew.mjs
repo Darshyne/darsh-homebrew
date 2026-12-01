@@ -20,6 +20,10 @@ import { LibraryWindow } from "./apps/library.mjs";
 import * as library from "./runtime/library.mjs";
 import * as recognize from "./runtime/recognize.mjs";
 import * as icons from "./runtime/icons.mjs";
+import { CreatureReview } from "./apps/creature-review.mjs";
+import * as creatures from "./runtime/creatures.mjs";
+import { readCreatures } from "./adapter/store.mjs";
+import { creaturesPack } from "./adapter/creatures-pack.mjs";
 import * as reader from "./runtime/reader.mjs";
 import * as packs from "./runtime/packs.mjs";
 import * as engine from "./adapter/engine.mjs";
@@ -52,7 +56,9 @@ Hooks.once("setup", () => {
         { id: "creator", icon: "fa-solid fa-flask", name: "DHB.Reglages.Createur.Nom", hint: "DHB.Reglages.Createur.Aide",
           button: "DHB.Reglages.Createur.Bouton", open: () => Creator.open() },
         { id: "paste", icon: "fa-solid fa-paste", name: "DHB.Reglages.Coller.Nom", hint: "DHB.Reglages.Coller.Aide",
-          button: "DHB.Reglages.Coller.Bouton", open: () => PasteWindow.open() }
+          button: "DHB.Reglages.Coller.Bouton", open: () => PasteWindow.open() },
+        { id: "creature", icon: "fa-solid fa-dragon", name: "DHB.Reglages.Creature.Nom", hint: "DHB.Reglages.Creature.Aide",
+          button: "DHB.Reglages.Creature.Bouton", open: () => CreatureReview.open() }
       ] }]
     });
   }
@@ -61,10 +67,12 @@ Hooks.once("setup", () => {
 
 // Un item du compendium Homebrew supprimé emporte sa création (issue #4) : le MJ actif retire ses règles.
 Hooks.on("deleteItem", item => workshop.onItemDeleted(item));
+// A workshop creature deleted from its compendium takes its record and its features' automations with it.
+Hooks.on("deleteActor", (actor, options) => creatures.onActorDeleted(actor, options).catch(err => console.error(err)));
 
 Hooks.once("ready", () => {
   // Les créations dont l'item a disparu (supprimé avant cette version, ou pendant qu'aucun MJ n'était là) : retirées, et dit au MJ.
-  install().then(() => workshop.cleanOrphans()).catch(err => console.error(err));
+  install().then(() => workshop.cleanOrphans()).then(() => creatures.cleanCreatureOrphans()).catch(err => console.error(err));
   warnPackProblems(packProblems());
   game.modules.get(MODULE_ID).api = Object.freeze({
     /** Ouvre le créateur ; avec un identifiant, rouvre cette création. */
@@ -75,6 +83,10 @@ Hooks.once("ready", () => {
     packs: () => PacksManager.open(),
     /** Opens the "paste a text" window (creation from a pasted text). */
     paste: () => PasteWindow.open(),
+    /** Opens the creature window: paste a stat block (with `text`, read at once). */
+    creature: ({ text=null }={}) => CreatureReview.open({ text }),
+    /** The workshop's creatures (raw store). */
+    creatures: () => readCreatures().entries,
     /** Les créations de ce monde (rangement brut). */
     creations: () => readStore().entries,
     /** La table enregistrée auprès du moteur. */
@@ -262,7 +274,8 @@ Hooks.once("ready", () => {
       fenetres: () => Array.from(foundry.applications.instances.values()).filter(a => a instanceof Creator)
         .map(a => ({ id: a.id, step: a.draft?.step, texte: a.element?.innerText })),
       fermer: () => Promise.all(Array.from(foundry.applications.instances.values()).filter(a => (a instanceof Creator) || (a instanceof PacksManager)
-        || (a instanceof VerdictWindow) || (a instanceof PasteWindow) || (a instanceof LibraryWindow)).map(a => a.close())),
+        || (a instanceof VerdictWindow) || (a instanceof PasteWindow) || (a instanceof LibraryWindow)
+        || (a instanceof CreatureReview)).map(a => a.close())),
       // --- The library -------------------------------------------------------------------------------------------------------------
       /** The library's rows as gathered now (serialisable), and how long gathering took (ms). `textes`: run the text check too. */
       bibliotheque: async ({ textes=false }={}) => {
@@ -358,6 +371,35 @@ Hooks.once("ready", () => {
         registered: engine.content()?.sources?.() ?? null,
         identifier: uuid ? engine.content()?.identifierOf?.(await fromUuid(uuid)) ?? null : null
       }),
+      /** Creatures: a stat block read as the review screen would show it (serialisable summary). */
+      creatureLire: ({ text, language=null }) => {
+        const r = creatures.readCreatureText(text, { language });
+        if ( !r ) return null;
+        return { language: r.reading.language.language, layout: r.reading.layout, warnings: r.reading.warnings, notes: r.notes,
+          fields: { ...r.fields, features: undefined }, features: r.fields.features.map((f, i) => ({ name: f.name, identifier: f.identifier, kind: f.kind,
+            section: f.section, notes: f.notes, status: r.cards[i].verdict.status, engine: r.cards[i].verdict.engine,
+            proposals: r.cards[i].verdict.proposals.map(p => ({ type: p.type, state: p.state })), layer: r.cards[i].reads?.keys ?? [] })) };
+      },
+      /** Creates a creature from a stat block, keeping the proposals read word for word (or none, `proposals: false`). */
+      creatureCreer: async ({ text, language=null, override=false, proposals=true }) => {
+        const r = creatures.readCreatureText(text, { language });
+        if ( !r ) return null;
+        const drafts = r.cards.map(c => (c.draft && proposals) ? { ...c.draft, proposals: c.verdict.proposals.map(p => ({ ...p, checked: p.state === "read" })) } : null);
+        const out = await creatures.createCreature({ reading: r.reading, fields: r.fields, drafts, override });
+        return { uuid: out.actor.uuid, identifier: r.fields.identifier, saved: out.saved, refused: out.refused,
+          items: out.actor.items.map(i => ({ id: i.id, name: i.name, type: i.type, identifier: i.system.identifier,
+            activities: Array.from(i.system.activities ?? [], a => a.type), effects: i.effects.map(e => [...e.statuses]) })) };
+      },
+      creatures: () => creatures.listCreatures(),
+      creatureRetirer: ({ identifier, deleteActor=false }) => creatures.removeCreature(identifier, { deleteActor }),
+      creatureAutomatiser: ({ creature, feature, recipes=[] }) => creatures.saveFeatureAutomation(creature, feature, { recipes }),
+      creaturePack: () => creaturesPack()?.collection ?? null,
+      /** Opens the creature window (with a text: its review; with an identifier: the creature's features) and returns its text. */
+      creatureFenetre: async ({ text=null, identifier=null }={}) => {
+        const app = identifier ? CreatureReview.manage(identifier) : CreatureReview.open({ text });
+        await new Promise(resolve => setTimeout(resolve, 300));
+        return { texte: app?.element?.innerText ?? null };
+      },
       /** Ouvre la fenêtre des packs (avec un fichier : son résumé) et rend son texte. */
       paquetFenetre: async ({ json=null }={}) => {
         const app = await PacksManager.open();
@@ -393,7 +435,11 @@ Hooks.on("getHeaderControlsItemSheet5e", (app, controls) => {
 // (module/applications/actor/api/base-actor-sheet.mjs:55), parent of the character, NPC and vehicle sheets — the core calls the
 // hook for every class of the chain (client/applications/api/application.mjs, `#callHooks`).
 Hooks.on("getHeaderControlsBaseActorSheet", (app, controls) => {
-  if ( !game.user.isGM || !engine.verdictSupported() ) return;
+  if ( !game.user.isGM ) return;
+  // A workshop creature (in its compendium, copied into the world, or a token's): its features and their automations.
+  if ( creatures.creatureIdOf(app.document) ) controls.push({ icon: `fa-solid fa-flask ${DAS_ENTRY}`, label: loc("Creature.Fiche"), action: "dhbCreature",
+    onClick: () => CreatureReview.manage(creatures.creatureIdOf(app.document)) });
+  if ( !engine.verdictSupported() ) return;
   const done = actorEntryDone(Array.from(app.document.items ?? []).map(item => ({ verdict: engine.verdictOf(item), creation: !!reader.creationIdOf(item) })));
   controls.push({ icon: `fa-solid fa-flask ${DAS_ENTRY}${done ? ` ${DAS_ENTRY_DONE}` : ""}`, label: loc(done ? "Verdict.BoutonActeurFait" : "Verdict.BoutonActeur"),
     action: "dhbVerdict",

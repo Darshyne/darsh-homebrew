@@ -7,6 +7,7 @@
 import { MODULE_ID } from "../shared.mjs";
 import { normalizeStore, withCreation } from "../core/creations.mjs";
 import { normalizePacksStore } from "../core/packs.mjs";
+import { normalizeCreatures } from "../core/creatures.mjs";
 
 export const STORE_SETTING = "creations";
 export const PACKS_SETTING = "packs";
@@ -14,6 +15,9 @@ export const PACK_SETTING = "pack";
 export const INSTALLED_SETTING = "installed";
 /** The library window's choices (layout, order, grouping, filters), kept per user on the server. */
 export const LIBRARY_SETTING = "library";
+/** The workshop's creatures (core/creatures.mjs) and the world compendium that holds their actors. */
+export const CREATURES_SETTING = "creatures";
+export const CREATURES_PACK_SETTING = "creaturesPack";
 
 /** @param {Function} onChange  appelée sur chaque client quand une création ou un pack change */
 export function registerSettings(onChange) {
@@ -22,6 +26,8 @@ export function registerSettings(onChange) {
   game.settings.register(MODULE_ID, PACK_SETTING, { scope: "world", config: false, type: String, default: "" });
   game.settings.register(MODULE_ID, INSTALLED_SETTING, { scope: "world", config: false, type: Boolean, default: false });
   game.settings.register(MODULE_ID, LIBRARY_SETTING, { scope: "user", config: false, type: Object, default: {} });
+  game.settings.register(MODULE_ID, CREATURES_SETTING, { scope: "world", config: false, type: Object, default: {} });
+  game.settings.register(MODULE_ID, CREATURES_PACK_SETTING, { scope: "world", config: false, type: String, default: "" });
 }
 
 export function readStore() {
@@ -54,4 +60,19 @@ export function readPacks() {
 /** Écrit le rangement des packs. MJ seulement. */
 export async function savePacks(store) {
   return game.settings.set(MODULE_ID, PACKS_SETTING, normalizePacksStore(store));
+}
+
+/** The workshop's creatures. */
+export function readCreatures() {
+  return normalizeCreatures(game.settings.get(MODULE_ID, CREATURES_SETTING));
+}
+
+/** Writes the creatures store. GM only. */
+export async function saveCreatures(store) {
+  return game.settings.set(MODULE_ID, CREATURES_SETTING, normalizeCreatures(store));
+}
+
+/** Writes the creations store as a whole (several changes in one write). GM only. */
+export async function saveStore(store) {
+  return game.settings.set(MODULE_ID, STORE_SETTING, store);
 }

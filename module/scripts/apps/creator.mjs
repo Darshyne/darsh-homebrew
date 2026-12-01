@@ -56,7 +56,8 @@ export class Creator extends ApplicationV2 {
       recreatePack: Creator.#onRecreatePack,
       readText: Creator.#onReadText,
       toggleProposal: Creator.#onToggleProposal,
-      pasteText: Creator.#onPasteText
+      pasteText: Creator.#onPasteText,
+      pasteCreature: Creator.#onPasteCreature
     }
   };
 
@@ -212,7 +213,8 @@ export class Creator extends ApplicationV2 {
     const read = (reader && this.draft.sourceUuid) ? `<label class="dhb-check"><input type="checkbox" data-state="readAfterCreate" ${this.draft.readAfterCreate ? "checked" : ""}>
       ${escape(loc("Lecture.LireApres"))}</label>` : "";
     const paste = reader ? `<div class="dhb-paste-entry"><p>${escape(loc("Coller.Invite"))}</p>
-      <button type="button" data-action="pasteText"><i class="fa-solid fa-paste"></i> ${escape(loc("Coller.Bouton"))}</button></div>` : "";
+      <button type="button" data-action="pasteText"><i class="fa-solid fa-paste"></i> ${escape(loc("Coller.Bouton"))}</button>
+      ${engine.statBlockSupported() ? `<button type="button" data-action="pasteCreature"><i class="fa-solid fa-dragon"></i> ${escape(loc("Creature.Bouton"))}</button>` : ""}</div>` : "";
     return `<h3>${escape(loc("Depart.Titre"))}</h3>
       <p>${escape(loc("Depart.Explication"))}</p>
       ${source}
@@ -510,6 +512,11 @@ export class Creator extends ApplicationV2 {
 
   static #onPasteText() {
     game.modules.get(MODULE_ID)?.api?.paste?.();
+  }
+
+  /** A creature stat block: its own review (apps/creature-review.mjs), reached through the API to keep the windows apart. */
+  static #onPasteCreature() {
+    game.modules.get(MODULE_ID)?.api?.creature?.();
   }
 
   static async #onOpenSheet() {
