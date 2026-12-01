@@ -14,8 +14,10 @@
  */
 const ID = "request-scenario-bolt";
 const NAME = "Request scenario bolt";
-// Made-up words: none may reach the request.
-const DESCRIPTION = "Quuxwibble frombotzer glimmerquank snorfelbast vintrapoxy";
+// A made-up text: the reader finds a mechanic in it ("willingly moves") and a sentence it does not understand; none of its words may
+// reach the request (the engine's mechanic codes, like `willinglyMoves`, may).
+const DESCRIPTION = "Quuxwibble frombotzer glimmerquank. Zorblax the target if it willingly moves. Its quizzle turns blue while it can't sing.";
+const SECRET = ["Quuxwibble", "frombotzer", "glimmerquank", "Zorblax", "quizzle", "willingly moves", "turns blue", "can't sing"];
 
 export default {
   name: "homebrew — request this automation (prefilled issue, never the description; existing issue; problem report)",
@@ -54,7 +56,7 @@ export default {
     const id = request.identifier;
     ctx.expect(!!id && request.title === `Automation request: ${NAME} (${id})`, `title: ${request.title}`);
     const sent = `${request.title}\n${request.body}\n${decodeURIComponent(request.url)}\n${decodeURIComponent(request.formUrl)}`;
-    const leaked = DESCRIPTION.split(" ").filter(w => sent.includes(w));
+    const leaked = SECRET.filter(w => sent.includes(w));
     ctx.expect(!leaked.length, `not one word of the description is sent (${leaked.join(", ") || "none"})`);
     ctx.expect(request.body.includes(`\`${id}\``), "the body carries the identifier");
     ctx.expect(request.body.includes("Scenario Almanac, p. 7 · rules 2024"), "the body carries the book");
@@ -98,7 +100,7 @@ export default {
 ${decodeURIComponent(read.url)}`;
       ctx.expect(/Sentences of the text DAS did not understand: \d+ \(not quoted\)|Mechanics the text asks for/.test(read.body),
         "with the text read, the request carries what it asks for (codes and a count)");
-      ctx.expect(!DESCRIPTION.split(" ").some(w => readSent.includes(w)), "and still not one word of the description");
+      ctx.expect(!SECRET.some(w => readSent.includes(w)), "and still not one word of the description");
       const win = await hb("demandeFenetre", { uuid, lire: true });
       ctx.expect(win.apercu === `${read.title}
 
