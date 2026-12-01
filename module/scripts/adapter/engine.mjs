@@ -8,9 +8,25 @@ export function content() {
   return game.modules.get(ENGINE_ID)?.api?.content ?? null;
 }
 
-/** Le catalogue des recettes du moteur (core/recipes.mjs de dnd5e-combat). */
+/** The field kinds the automation forms draw (apps/automation-form.mjs): a recipe with any other kind is not offered. */
+export const DRAWN_KINDS = Object.freeze(["formula", "number", "boolean", "choice", "multi", "damageType", "status", "units", "activity", "effect",
+  "condition", "statuses", "damageTypes", "creatureTypes", "text"]);
+
+let catalogue = null;
+
+/**
+ * The engine's recipe catalogue (core/recipes.mjs of dnd5e-combat), its `list` being the recipes these forms can draw.
+ * DAS · Core 0.298.0 and later: `listFor(kinds)` over the whole catalogue (`all`), since its `list` keeps only what a workshop
+ * written before the new field kinds can draw. Before: its `list`, whole.
+ */
 export function recipes() {
-  return content()?.recipes ?? null;
+  const source = content()?.recipes ?? null;
+  if ( !source ) return null;
+  if ( catalogue?.source !== source ) {
+    const list = (typeof source.listFor === "function") ? source.listFor(DRAWN_KINDS) : source.list;
+    catalogue = { source, view: Object.freeze({ ...source, list }) };
+  }
+  return catalogue.view;
 }
 
 /** L'entrée tirée d'une liste de recettes : `{ entry, errors }`. */
