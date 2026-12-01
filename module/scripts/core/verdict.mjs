@@ -20,6 +20,30 @@ export const STATUSES = Object.freeze(["rules", "engine", "data", "none"]);
  *  - `automated`: DAS · Core reads rules for the item, or handles it in its own code.
  * Like the verdict, none of these says "tested".
  */
+/**
+ * Whether the "Homebrew" entry of an item's sheet shows the item as already automated (greyed, still clickable). Only what costs
+ * nothing at a menu's opening: the engine's verdict, never a reading of the text. A creation of the workshop is the GM's own
+ * work and stays bright; an item with no rule stays bright too (its text may ask for something, unread here).
+ * @param {{status?: string, applies?: boolean}|null} verdict   what `api.content.verdict(item)` returned
+ * @param {{creation?: boolean}} [context]
+ * @returns {boolean}
+ */
+export function entryDone(verdict, { creation=false }={}) {
+  if ( creation || !verdict ) return false;
+  return ((verdict.status === "rules") && (verdict.applies !== false)) || (verdict.status === "engine");
+}
+
+/**
+ * The same for an actor's sheet, whose entry covers every item: done when every item that does something (any status but
+ * "none": an item without activity nor rule, a class, a background) is done.
+ * @param {Array<{verdict: object|null, creation?: boolean}>} items
+ * @returns {boolean}
+ */
+export function actorEntryDone(items) {
+  const counted = (items ?? []).filter(i => i?.verdict && (i.verdict.status !== "none"));
+  return !!counted.length && counted.every(i => entryDone(i.verdict, { creation: !!i.creation }));
+}
+
 export const ASSESSMENTS = Object.freeze(["toAutomate", "unrecognised", "notEnglish", "noText", "notRead", "dnd5eEnough", "automated"]);
 
 /** What is worth a line of its own under the status. */

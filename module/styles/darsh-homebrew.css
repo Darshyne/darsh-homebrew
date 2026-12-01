@@ -159,3 +159,6 @@ span.dhb-mark-guess { color: var(--das-warn, var(--color-level-warning, #c90)); 
 /* DAS entries of a sheet's header menu (shared.mjs DAS_ENTRY): the DAS pink of the suite's website (#ff4d8d), at the bottom. */
 #context-menu .context-item:has(> i.das-entry) { color: #ff4d8d; }
 #context-menu .context-item:has(> i.das-entry) i { color: inherit; }
+/* Already automated: the same pink, dimmed, still a DAS entry and still clickable. */
+#context-menu .context-item:has(> i.das-entry-done) { opacity: 0.6; }
+#context-menu .context-item:has(> i.das-entry-done):hover { opacity: 1; }

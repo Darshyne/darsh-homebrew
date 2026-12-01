@@ -39,6 +39,9 @@ export const labelOf = entry => game.i18n.localize((typeof entry === "string") ?
  */
 export const DAS_ENTRY = "das-entry";
 
+/** With DAS_ENTRY: the entry says its subject needs nothing more (dimmed pink, still clickable). */
+export const DAS_ENTRY_DONE = "das-entry-done";
+
 /** Moves the DAS entries of a header menu to its end, in their own order (the others keep theirs). */
 export function dasEntriesLast(controls) {
   if ( !Array.isArray(controls) ) return;

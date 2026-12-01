@@ -133,3 +133,25 @@ describe("with the engine's verdict", async () => {
     for ( const layer of mod.VERDICT_LAYERS ) expect(ORIGIN_KINDS).toContain(originOf({ layer, source: "x" }, OWN).kind);
   });
 });
+
+describe("the Homebrew entry of a sheet: greyed when DAS already automates", async () => {
+  const { entryDone, actorEntryDone } = await import("../module/scripts/core/verdict.mjs");
+  it("an item: rules that apply, or handled in the engine's code; never a creation, never an item without rule", () => {
+    expect(entryDone({ status: "rules", applies: true })).toBe(true);
+    expect(entryDone({ status: "rules", applies: false })).toBe(false);
+    expect(entryDone({ status: "engine" })).toBe(true);
+    expect(entryDone({ status: "data" })).toBe(false);
+    expect(entryDone({ status: "none" })).toBe(false);
+    expect(entryDone({ status: "rules", applies: true }, { creation: true })).toBe(false);
+    expect(entryDone(null)).toBe(false);
+  });
+  it("an actor: every item that does something is done; items without activity nor rule do not count", () => {
+    const rules = { verdict: { status: "rules", applies: true } };
+    const none = { verdict: { status: "none" } };
+    expect(actorEntryDone([rules, none, { verdict: { status: "engine" } }])).toBe(true);
+    expect(actorEntryDone([rules, { verdict: { status: "data" } }])).toBe(false);
+    expect(actorEntryDone([rules, { ...rules, creation: true }])).toBe(false);
+    expect(actorEntryDone([none])).toBe(false);
+    expect(actorEntryDone([])).toBe(false);
+  });
+});

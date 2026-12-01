@@ -233,6 +233,8 @@
   "DHB.Verdict.Titre": "Homebrew",
   "DHB.Verdict.Bouton": "Homebrew",
   "DHB.Verdict.BoutonActeur": "Homebrew (items)",
+  "DHB.Verdict.BoutonFait": "Homebrew · automated",
+  "DHB.Verdict.BoutonActeurFait": "Homebrew (items) · all automated",
   "DHB.Verdict.MoteurAncien": "This version of DAS · Core cannot tell what it automates for an item: update it.",
   "DHB.Verdict.Reserve": "This lists what DAS · Core reads for the item. It does not say the rule was tested in play.",
   "DHB.Verdict.Identifiant": "Identifier:",

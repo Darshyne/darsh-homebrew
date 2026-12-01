@@ -4,7 +4,8 @@
  * Requiert le moteur `dnd5e-combat` et ne passe que par son API publique (adapter/engine.mjs) ; le moteur ne connaît pas ce
  * module et tourne sans lui.
  */
-import { MODULE_ID, loc, DAS_ENTRY, dasEntriesLast } from "./shared.mjs";
+import { MODULE_ID, loc, DAS_ENTRY, DAS_ENTRY_DONE, dasEntriesLast } from "./shared.mjs";
+import { entryDone, actorEntryDone } from "./core/verdict.mjs";
 import { registerSettings, readStore } from "./adapter/store.mjs";
 import { install, homebrewPack } from "./adapter/compendium.mjs";
 import { registerRegistry, refresh, currentTable, packProblems } from "./runtime/registry.mjs";
@@ -293,8 +294,11 @@ Hooks.once("ready", () => {
 Hooks.on("getHeaderControlsItemSheet5e", (app, controls) => {
   if ( !game.user.isGM ) return;
   if ( engine.verdictSupported() ) {
-    controls.push({ icon: `fa-solid fa-flask ${DAS_ENTRY}`, label: loc("Verdict.Bouton"), action: "dhbVerdict",
-      onClick: () => VerdictWindow.open(app.document) });
+    // Greyed when DAS already automates the item; the core rebuilds the entries at each opening of the menu, so this follows
+    // every change (a pack, a creation saved, a world override) without reopening the sheet.
+    const done = entryDone(engine.verdictOf(app.document), { creation: !!reader.creationIdOf(app.document) });
+    controls.push({ icon: `fa-solid fa-flask ${DAS_ENTRY}${done ? ` ${DAS_ENTRY_DONE}` : ""}`, label: loc(done ? "Verdict.BoutonFait" : "Verdict.Bouton"),
+      action: "dhbVerdict", onClick: () => VerdictWindow.open(app.document) });
     return;
   }
   // An older DAS · Core without the item view: a creation still reopens its automation.
@@ -308,7 +312,9 @@ Hooks.on("getHeaderControlsItemSheet5e", (app, controls) => {
 // hook for every class of the chain (client/applications/api/application.mjs, `#callHooks`).
 Hooks.on("getHeaderControlsBaseActorSheet", (app, controls) => {
   if ( !game.user.isGM || !engine.verdictSupported() ) return;
-  controls.push({ icon: `fa-solid fa-flask ${DAS_ENTRY}`, label: loc("Verdict.BoutonActeur"), action: "dhbVerdict",
+  const done = actorEntryDone(Array.from(app.document.items ?? []).map(item => ({ verdict: engine.verdictOf(item), creation: !!reader.creationIdOf(item) })));
+  controls.push({ icon: `fa-solid fa-flask ${DAS_ENTRY}${done ? ` ${DAS_ENTRY_DONE}` : ""}`, label: loc(done ? "Verdict.BoutonActeurFait" : "Verdict.BoutonActeur"),
+    action: "dhbVerdict",
     onClick: () => VerdictWindow.open(app.document) });
 });
 
