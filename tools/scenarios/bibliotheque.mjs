@@ -24,7 +24,7 @@ const pack = {
   format: "das-pack", formatVersion: 2, id: PACK, title: "Library test pack", version: "1.0.0", authors: ["Scenario"], license: "MIT",
   contentVersion: 1, requires: { "dnd5e-combat": ">=0.200.0", modules: [] }, sources: {}, aliases: {},
   rules: { [PACK_ITEM]: { triggers: [{ on: "preDamageRoll", if: { "activity.identifier": PACK_ITEM }, do: [{ type: "damage", formula: "1d4", damageType: "cold" }] }] } },
-  items: { documents: [{ name: "Library test trinket", type: "loot", img: "icons/commodities/gems/gem-faceted-round-blue.webp", system: { identifier: PACK_ITEM } }] }
+  items: { documents: [{ name: "Library test trinket", type: "loot", img: "icons/commodities/gems/gem-cluster-blue-white.webp", system: { identifier: PACK_ITEM } }] }
 };
 
 // An invented text with an SRD name: only the name matters here.
