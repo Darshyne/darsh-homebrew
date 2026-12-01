@@ -54,7 +54,7 @@ export class CreatureReview extends ApplicationV2 {
     if ( !app ) app = new CreatureReview({ text: text ?? "" });
     if ( text ) { app.creature.text = text; app.read(); }
     else app.render({ force: true });
-    app.bringToFront?.();
+    if ( app.rendered ) app.bringToFront();
     return app;
   }
 

@@ -230,7 +230,7 @@ Hooks.once("ready", () => {
       /** Le texte de toutes les fenêtres du créateur ouvertes. */
       fenetres: () => Array.from(foundry.applications.instances.values()).filter(a => a instanceof Creator)
         .map(a => ({ id: a.id, step: a.draft?.step, texte: a.element?.innerText })),
-      fermer: () => Promise.all(Array.from(foundry.applications.instances.values()).filter(a => (a instanceof Creator) || (a instanceof PacksManager) || (a instanceof VerdictWindow) || (a instanceof PasteWindow)).map(a => a.close())),
+      fermer: () => Promise.all(Array.from(foundry.applications.instances.values()).filter(a => (a instanceof Creator) || (a instanceof PacksManager) || (a instanceof VerdictWindow) || (a instanceof PasteWindow) || (a instanceof CreatureReview)).map(a => a.close())),
       // --- Packs (SPEC §8.5) : `json` est le texte du fichier (ou l'objet). -----------------------------------------------------
       /** Le résumé que le MJ verrait avant d'accepter. */
       paquetApercu: ({ json }) => packs.previewPack(json),
