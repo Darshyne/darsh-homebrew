@@ -16,6 +16,8 @@ import { identityProblems } from "../runtime/workshop.mjs";
 import { readPasted, createFromText } from "../runtime/reader.mjs";
 import { draftPanel, readingFacts, readingWarnings } from "./reading-panel.mjs";
 import { Creator } from "./creator.mjs";
+import { lookUp, withVerdicts } from "../runtime/recognize.mjs";
+import { existingBlock, bindExisting, confirmDespiteExisting } from "./existing.mjs";
 
 const { ApplicationV2 } = foundry.applications.api;
 
@@ -59,6 +61,18 @@ export class PasteWindow extends ApplicationV2 {
 
   _onFirstRender() {
     this.element.addEventListener("change", event => this.#onChange(event));
+    // "This already exists": a match becomes the model of a creation in the creator.
+    bindExisting(this.element, { onModel: doc => Creator.openFromItem(doc) });
+  }
+
+  /** What already exists under the name read (compendium indexes only), same item type; DAS · Core's verdict read after. */
+  #existing() {
+    const f = this.paste.fields;
+    if ( !f?.name?.trim() ) return [];
+    const type = PASTE_NATURES[f.nature]?.type;
+    const hits = lookUp({ name: f.name, documentName: "Item", types: type ? [type] : null }).hits;
+    if ( hits.length ) withVerdicts(hits).then(read => { if ( read && this.rendered ) this.render(); });
+    return hits;
   }
 
   /* ------------------------------------------------------------------ */
@@ -142,7 +156,9 @@ export class PasteWindow extends ApplicationV2 {
 
     const problems = identityProblems({ name: f.name, identifier: s.identifier, override: s.override }).map(([key, data]) => loc(key, data));
     const blocked = problems.length || !homebrewPack() || (reading.nature === "creature");
+    this.existing = this.#existing();
     return `<div class="dhb-step dhb-review">
+        ${existingBlock(this.existing)}
         <div class="dhb-review-top">
           ${readingFacts(draft)}
           ${readingWarnings(draft)}
@@ -218,6 +234,8 @@ export class PasteWindow extends ApplicationV2 {
   /** Creates the item in the workshop's compendium, then opens its draft in the creator. */
   static async #onCreate(event, target) {
     const s = this.paste;
+    // Forceable: the name already exists somewhere; the GM confirms creating it anyway.
+    if ( !(await confirmDespiteExisting(s.fields.name, this.existing)) ) return;
     target.disabled = true;
     let item;
     try {

@@ -494,5 +494,17 @@
   "DHB.Bibliotheque.Introuvable": "{name} : objet introuvable.",
   "DHB.Bibliotheque.NomCopie": "{name} (copie)",
   "DHB.Bibliotheque.Duplique": "{name} dupliqué sous {id}.",
-  "DHB.Bibliotheque.ExportVide": "{name} n'a pas encore d'automatisation valide à exporter."
+  "DHB.Bibliotheque.ExportVide": "{name} n'a pas encore d'automatisation valide à exporter.",
+  "DHB.Existant.Titre": "Ceci existe déjà",
+  "DHB.Existant.Aide": "{n} objet(s) de ce nom sont déjà installés. En ouvrir un, partir de lui, ou continuer.",
+  "DHB.Existant.Forcer": "Le créer quand même reste possible : le bouton de création demande d'abord.",
+  "DHB.Existant.Ouvrir": "Ouvrir",
+  "DHB.Existant.Modele": "Prendre comme modèle",
+  "DHB.Existant.Introuvable": "Cet objet est introuvable.",
+  "DHB.Existant.Confirmer": "« {name} » existe déjà ({n} trouvé(s)). Créer quand même un nouvel objet ?",
+  "DHB.Existant.CreerQuandMeme": "Créer quand même",
+  "DHB.Existant.Statut.rules": "Automatisé par DAS · Core",
+  "DHB.Existant.Statut.data": "Ses données seules",
+  "DHB.Existant.Statut.none": "Rien à automatiser",
+  "DHB.Existant.Statut.unknown": "Non lu"
 }

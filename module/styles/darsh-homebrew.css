@@ -238,3 +238,23 @@ span.dhb-mark-guess { color: var(--das-warn, var(--color-level-warning, #c90)); 
 .dhb-lib-count { flex: 1; font-size: var(--font-size-13); }
 .dhb-lib-buttons { display: flex; gap: 6px; }
 .dhb-lib-buttons button { width: auto; flex: none; height: 30px; min-height: 0; padding: 0 10px; }
+
+/* "This already exists" (apps/existing.mjs): in the creator's identity step, the paste review and the verdict's reading. */
+.dhb-existing { border: 1px solid var(--das-line); border-left: 4px solid var(--das-warn); border-radius: 6px; padding: 6px 10px;
+  display: flex; flex-direction: column; gap: 6px; background: color-mix(in srgb, var(--das-warn) 8%, transparent); }
+.dhb-existing > header { display: flex; align-items: baseline; gap: 6px; flex-wrap: wrap; }
+.dhb-existing > header > i { color: var(--das-warn); }
+.dhb-existing ul { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 4px; }
+.dhb-existing-hit { display: flex; align-items: center; gap: 8px; padding: 3px 4px; border-radius: 4px; }
+.dhb-existing-hit:nth-child(even) { background: var(--das-accent-soft); }
+.dhb-existing-hit .gold-icon { --gold-icon-size: 32px; width: 32px; height: 32px; flex: 0 0 32px; border: 1px solid var(--das-accent); border-radius: 4px; object-fit: cover; }
+.dhb-existing-what { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.dhb-existing-name { font-family: var(--das-font-heading); font-weight: bold; }
+.dhb-existing-what .dhb-hint { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.dhb-existing-rank-official .dhb-existing-what .fa-crown { color: var(--das-accent); }
+.dhb-existing-status { font-size: var(--font-size-11); white-space: nowrap; }
+.dhb-existing-rules { color: var(--das-ok); }
+.dhb-existing-data { color: var(--das-warn); }
+.dhb-existing-none { color: var(--das-muted); }
+.dhb-existing-buttons { display: flex; gap: 4px; flex: none; }
+.dhb-existing-buttons button { width: auto; height: 26px; min-height: 0; padding: 0 8px; font-size: var(--font-size-12); text-transform: none; letter-spacing: normal; }

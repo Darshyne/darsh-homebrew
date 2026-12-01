@@ -17,6 +17,7 @@ import { setSearch } from "./adapter/github.mjs";
 import { PasteWindow } from "./apps/paste.mjs";
 import { LibraryWindow } from "./apps/library.mjs";
 import * as library from "./runtime/library.mjs";
+import * as recognize from "./runtime/recognize.mjs";
 import * as reader from "./runtime/reader.mjs";
 import * as packs from "./runtime/packs.mjs";
 import * as engine from "./adapter/engine.mjs";
@@ -27,6 +28,7 @@ const creationIdOf = reader.creationIdOf;
 Hooks.once("init", () => {
   registerSettings(() => refresh());
   registerRegistry();
+  recognize.registerRecognition();
 });
 
 // La fenêtre de réglages DAS (moteur ≥ 0.241.0, `api.settings.registerWindow`) : un onglet d'outils pour le MJ — les packs
@@ -261,6 +263,29 @@ Hooks.once("ready", () => {
         if ( !button ) return false;
         button.click();
         return true;
+      },
+      // --- Recognizing what already exists ----------------------------------------------------------------------------------------
+      /**
+       * What already exists under a name (compendium indexes and world documents), best first, and how long the lookup took (ms;
+       * `built`: the name index was built for it, `indexMs`: building it). `verdicts`: read DAS · Core's verdict on the first hits.
+       */
+      reconnaitre: async ({ name, documentName="Item", types=null, exclude=[], verdicts=false, rebuild=false }) => {
+        if ( rebuild ) recognize.invalidate();
+        const t = performance.now();
+        const built = recognize.nameIndex();
+        const first = recognize.lookUp({ name, documentName, types, exclude });
+        if ( verdicts ) await recognize.withVerdicts(first.hits);
+        const { hits, ms } = recognize.lookUp({ name, documentName, types, exclude });
+        return { hits, ms, indexMs: built.ms, built: built.built, entries: built.index.entries, totalMs: Math.round(performance.now() - t) };
+      },
+      /** Opens a new creator at its identity step with this name (and nature), and returns its text (the "already exists" block). */
+      identiteFenetre: async ({ name, nature="spell" }) => {
+        const app = await Creator.open();
+        Object.assign(app.draft, { step: "identity", nature, name, identifier: "", identifierTouched: false });
+        await app.render();
+        await new Promise(resolve => setTimeout(resolve, 400));
+        return { id: app.id, existing: (app.existing ?? []).map(h => ({ uuid: h.uuid, name: h.name, rank: h.rank, status: h.status ?? null })),
+          texte: app.element?.innerText ?? null };
       },
       /** Duplicates a creation as the library's button does: `{ identifier, uuid }` of the copy. */
       dupliquer: ({ identifier }) => library.duplicateCreation(identifier),

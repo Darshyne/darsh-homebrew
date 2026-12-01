@@ -19,6 +19,8 @@ import { recipeBlock, catalogue, filterCatalogue, describeIssue } from "./automa
 import { sourceOf } from "../core/draft.mjs";
 import { draftOfItem, sourceTextChanged } from "../runtime/reader.mjs";
 import { draftPanel } from "./reading-panel.mjs";
+import { lookUp, withVerdicts } from "../runtime/recognize.mjs";
+import { existingBlock, bindExisting, confirmDespiteExisting } from "./existing.mjs";
 
 const { ApplicationV2, DialogV2 } = foundry.applications.api;
 
@@ -113,7 +115,18 @@ export class Creator extends ApplicationV2 {
     }
     // The text the saved draft was read from has changed: said, never re-read by itself.
     const textChanged = !!item && (this.draft.step === "automation") && !this.draft.reading && sourceTextChanged(this.draft.identifier, item);
-    return { item, pack: homebrewPack(), recipes: engine.recipes(), textChanged };
+    // Identity step: what already exists under the typed name (compendium indexes only), with DAS · Core's verdict read after.
+    this.existing = this.#existing();
+    if ( this.existing.length ) withVerdicts(this.existing).then(read => { if ( read && this.rendered ) this.render(); });
+    return { item, pack: homebrewPack(), recipes: engine.recipes(), textChanged, existing: this.existing };
+  }
+
+  /** What already exists under the name typed at the identity step: same document type, same item type (from scratch). */
+  #existing() {
+    const s = this.draft;
+    if ( (s.step !== "identity") || !s.name.trim() ) return [];
+    return lookUp({ name: s.name, documentName: "Item", types: s.sourceUuid ? null : [NATURES[s.nature]?.type].filter(Boolean),
+      exclude: [s.sourceUuid].filter(Boolean) }).hits;
   }
 
   async _renderHTML(context) {
@@ -140,6 +153,8 @@ export class Creator extends ApplicationV2 {
 
   _onFirstRender() {
     this.element.addEventListener("change", event => this.#onChange(event));
+    // "This already exists": a match becomes the model of this creation.
+    bindExisting(this.element, { onModel: doc => { this.#useSource(doc); this.draft.step = "identity"; this.render(); } });
     this.element.addEventListener("dragover", event => event.preventDefault());
     this.element.addEventListener("drop", event => this.#onDrop(event));
     // The catalogue search narrows the list as the GM types, without redrawing the window.
@@ -211,6 +226,7 @@ export class Creator extends ApplicationV2 {
       ${override}
       ${identityNotices(s).map(([key, data]) => `<p class="dhb-warn"><i class="fa-solid fa-recycle"></i> ${escape(loc(key, data))}</p>`).join("")}
       ${problems.map(p => `<p class="dhb-error">${escape(p)}</p>`).join("")}
+      ${existingBlock(context.existing)}
       ${pack}`;
   }
 
@@ -426,6 +442,8 @@ export class Creator extends ApplicationV2 {
     const s = this.draft;
     if ( this.#identityProblems().length ) return;
     if ( !homebrewPack() ) return ui.notifications.error(loc("Pack.Absent"));
+    // Forceable: the name already exists somewhere; the GM confirms creating it anyway.
+    if ( !(await confirmDespiteExisting(s.name, this.existing)) ) return;
     target.disabled = true;
     try {
       const item = await createCreation(s);

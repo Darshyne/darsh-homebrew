@@ -7,6 +7,8 @@ import { MODULE_ID, loc, escape } from "../shared.mjs";
 import { verdictOf, verdictSupported, readerSupported } from "../adapter/engine.mjs";
 import { draftOfItem, creationIdOf, sourceTextChanged } from "../runtime/reader.mjs";
 import { draftPanel } from "./reading-panel.mjs";
+import { lookUp, withVerdicts } from "../runtime/recognize.mjs";
+import { existingBlock, bindExisting } from "./existing.mjs";
 import { Creator } from "./creator.mjs";
 import { describeVerdict, summarizeActor } from "../core/verdict.mjs";
 import { listPacks } from "../runtime/packs.mjs";
@@ -84,6 +86,11 @@ export class VerdictWindow extends ApplicationV2 {
     content.replaceChildren(result);
   }
 
+  _onFirstRender() {
+    // "This already exists" under the reading: a match becomes the model of a creation.
+    bindExisting(this.element, { onModel: doc => Creator.openFromItem(doc) });
+  }
+
   #status(view) {
     return `<p class="dhb-verdict-status dhb-verdict-${view.status}">${escape(loc(`Verdict.Statut.${view.status}`))}</p>`;
   }
@@ -130,7 +137,14 @@ export class VerdictWindow extends ApplicationV2 {
         <button type="button" data-action="read"><i class="fa-solid fa-book-open-reader"></i> ${escape(loc(read ? "Lecture.Relire" : "Lecture.Lire"))}</button>
         ${read ? `<button type="button" data-action="draft"><i class="fa-solid fa-flask"></i> ${escape(loc("Lecture.Brouillon"))}</button>` : ""}
       </div>`;
-    return `<section class="dhb-reading-entry">${changed}${buttons}
+    // Once read: the same name elsewhere (an official module's version may already be automated), this item left out.
+    let existing = "";
+    if ( read ) {
+      const { hits } = lookUp({ name: item.name, documentName: "Item", types: [item.type], exclude: [item.uuid] });
+      if ( hits.length ) withVerdicts(hits).then(done => { if ( done && this.rendered ) this.render(); });
+      existing = existingBlock(hits, { creating: false });
+    }
+    return `<section class="dhb-reading-entry">${changed}${buttons}${existing}
       ${read ? draftPanel(read.draft, { status: read.status, source: read.source }) : `<p class="dhb-hint">${escape(loc("Lecture.LireAide"))}</p>`}</section>`;
   }
 

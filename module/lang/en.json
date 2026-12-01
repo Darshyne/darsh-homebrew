@@ -494,5 +494,17 @@
   "DHB.Bibliotheque.Introuvable": "{name}: object not found.",
   "DHB.Bibliotheque.NomCopie": "{name} (copy)",
   "DHB.Bibliotheque.Duplique": "{name} duplicated as {id}.",
-  "DHB.Bibliotheque.ExportVide": "{name} has no valid automation to export yet."
+  "DHB.Bibliotheque.ExportVide": "{name} has no valid automation to export yet.",
+  "DHB.Existant.Titre": "This already exists",
+  "DHB.Existant.Aide": "{n} object(s) with this name are already installed. Open one, start from it, or go on.",
+  "DHB.Existant.Forcer": "Creating it anyway stays possible: the create button asks first.",
+  "DHB.Existant.Ouvrir": "Open",
+  "DHB.Existant.Modele": "Use as the model",
+  "DHB.Existant.Introuvable": "This object can no longer be found.",
+  "DHB.Existant.Confirmer": "« {name} » already exists ({n} found). Create a new object anyway?",
+  "DHB.Existant.CreerQuandMeme": "Create anyway",
+  "DHB.Existant.Statut.rules": "Automated by DAS · Core",
+  "DHB.Existant.Statut.data": "Its data only",
+  "DHB.Existant.Statut.none": "Nothing to automate",
+  "DHB.Existant.Statut.unknown": "Not read"
 }
