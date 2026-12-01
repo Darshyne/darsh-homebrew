@@ -7,6 +7,8 @@ import { MODULE_ID, loc, engineLoc, escape } from "../shared.mjs";
 import { verdictOf, verdictSupported, readerSupported, recipes } from "../adapter/engine.mjs";
 import { draftOfItem, creationIdOf, sourceTextChanged } from "../runtime/reader.mjs";
 import { draftPanel } from "./reading-panel.mjs";
+import { lookUp, withVerdicts } from "../runtime/recognize.mjs";
+import { existingBlock, bindExisting } from "./existing.mjs";
 import { Creator } from "./creator.mjs";
 import { describeVerdict, summarizeActor, assessItem, ASSESSMENTS } from "../core/verdict.mjs";
 import { listPacks } from "../runtime/packs.mjs";
@@ -127,6 +129,11 @@ export class VerdictWindow extends ApplicationV2 {
     if ( read ) this.readings.set(item.uuid, read);
   }
 
+  _onFirstRender() {
+    // "This already exists" under the reading: a match becomes the model of a creation.
+    bindExisting(this.element, { onModel: doc => Creator.openFromItem(doc) });
+  }
+
   /** The answer to "is there something left to do?": its label, what it means, and the mechanics not automated. */
   #status(assessment) {
     const state = assessment?.state ?? "notRead";
@@ -223,7 +230,14 @@ export class VerdictWindow extends ApplicationV2 {
       </div>`;
     const details = read ? `<details class="dhb-reading-details"><summary>${escape(loc("Verdict.DetailLecture"))}</summary>
         ${draftPanel(read.draft, { source: read.source })}</details>` : `<p class="dhb-hint">${escape(loc("Lecture.LireAide"))}</p>`;
-    return `<section class="dhb-reading-entry">${changed}${buttons}${details}</section>`;
+        // Once read: the same name elsewhere (an official module's version may already be automated), this item left out.
+    let existing = "";
+    if ( read ) {
+      const { hits } = lookUp({ name: item.name, documentName: "Item", types: [item.type], exclude: [item.uuid] });
+      if ( hits.length ) withVerdicts(hits).then(done => { if ( done && this.rendered ) this.render(); });
+      existing = existingBlock(hits, { creating: false });
+    }
+    return `<section class="dhb-reading-entry">${changed}${buttons}${existing}${details}</section>`;
   }
 
   #actorView() {

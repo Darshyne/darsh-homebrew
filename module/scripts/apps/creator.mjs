@@ -19,6 +19,10 @@ import { recipeBlock, catalogue, filterCatalogue, describeIssue } from "./automa
 import { sourceOf } from "../core/draft.mjs";
 import { draftOfItem, sourceTextChanged } from "../runtime/reader.mjs";
 import { draftPanel } from "./reading-panel.mjs";
+import { lookUp, withVerdicts } from "../runtime/recognize.mjs";
+import { existingBlock, bindExisting, confirmDespiteExisting } from "./existing.mjs";
+import { proposeFor, factsOfItem } from "../runtime/icons.mjs";
+import { iconRow, bindIconRow } from "./icon-row.mjs";
 
 const { ApplicationV2, DialogV2 } = foundry.applications.api;
 
@@ -87,7 +91,9 @@ export class Creator extends ApplicationV2 {
     return { step: "start", sourceUuid: null, sourceName: null, base: null, keepBase: true, nature: "spell", name: "", img: "",
       identifier: "", identifierTouched: false, override: false, itemUuid: null, recipes: [], editing: false, saved: false,
       // Lot 4 — `reading`: the draft read from the item's text in this window, `{ draft, status, source, applied }`.
-      reading: null, readAfterCreate: false };
+      reading: null, readAfterCreate: false,
+      // The image the model had (first proposal), and whether the GM chose an image (proposals then never replace it).
+      sourceImg: null, imgTouched: false };
   }
 
   static #stateOf(identifier) {
@@ -113,7 +119,35 @@ export class Creator extends ApplicationV2 {
     }
     // The text the saved draft was read from has changed: said, never re-read by itself.
     const textChanged = !!item && (this.draft.step === "automation") && !this.draft.reading && sourceTextChanged(this.draft.identifier, item);
-    return { item, pack: homebrewPack(), recipes: engine.recipes(), textChanged };
+    // Identity step: what already exists under the typed name (compendium indexes only), with DAS · Core's verdict read after.
+    this.existing = this.#existing();
+    if ( this.existing.length ) withVerdicts(this.existing).then(read => { if ( read && this.rendered ) this.render(); });
+    const icons = await this.#icons();
+    return { item, pack: homebrewPack(), recipes: engine.recipes(), textChanged, existing: this.existing, icons };
+  }
+
+  /**
+   * Identity step: the icons proposed for what is known of the object (its model, or the nature chosen, and its name). While the
+   * GM has not chosen an image, the default bag gives way to the best proposal.
+   */
+  async #icons() {
+    const s = this.draft;
+    if ( s.step !== "identity" ) return null;
+    const model = s.sourceUuid ? await fromUuid(s.sourceUuid) : null;
+    const n = NATURES[s.nature] ?? NATURES.spell;
+    const facts = model ? factsOfItem(model, s.name) : { type: n.type, subtype: n.subtype ?? null, name: s.name };
+    const proposal = await proposeFor(facts, { model: s.sourceImg });
+    const fallback = Item.implementation.getDefaultArtwork?.({ type: facts.type })?.img ?? "";
+    if ( !s.imgTouched && !s.sourceUuid && proposal.icons[0] && (!s.img || (s.img === fallback)) ) s.img = proposal.icons[0];
+    return proposal;
+  }
+
+  /** What already exists under the name typed at the identity step: same document type, same item type (from scratch). */
+  #existing() {
+    const s = this.draft;
+    if ( (s.step !== "identity") || !s.name.trim() ) return [];
+    return lookUp({ name: s.name, documentName: "Item", types: s.sourceUuid ? null : [NATURES[s.nature]?.type].filter(Boolean),
+      exclude: [s.sourceUuid].filter(Boolean) }).hits;
   }
 
   async _renderHTML(context) {
@@ -140,6 +174,10 @@ export class Creator extends ApplicationV2 {
 
   _onFirstRender() {
     this.element.addEventListener("change", event => this.#onChange(event));
+    // "This already exists": a match becomes the model of this creation.
+    bindExisting(this.element, { onModel: doc => { this.#useSource(doc); this.draft.step = "identity"; this.render(); } });
+    // The proposed icons: one click picks one.
+    bindIconRow(this.element, { current: () => this.draft.img, onPick: path => { Object.assign(this.draft, { img: path, imgTouched: true }); this.render(); } });
     this.element.addEventListener("dragover", event => event.preventDefault());
     this.element.addEventListener("drop", event => this.#onDrop(event));
     // The catalogue search narrows the list as the GM types, without redrawing the window.
@@ -204,13 +242,15 @@ export class Creator extends ApplicationV2 {
       <div class="dhb-field"><span class="dhb-label">${escape(loc("Identite.Image"))}</span>
         <div class="dhb-img">${s.img ? `<img src="${escape(s.img)}" alt="">` : ""}
           <input type="text" data-state="img" value="${escape(s.img)}">
-          <button type="button" class="dhb-icon" data-action="pickImage"><i class="fa-solid fa-file-image"></i></button></div></div>
+          <button type="button" class="dhb-icon" data-action="pickImage"><i class="fa-solid fa-file-image"></i></button></div>
+        ${iconRow(context.icons, s.img)}</div>
       <div class="dhb-field"><span class="dhb-label">${escape(loc("Identite.Identifiant"))} *</span>
         <input type="text" data-state="identifier" value="${escape(s.identifier)}">
         <p class="dhb-hint">${escape(loc("Identite.IdentifiantAide"))}</p></div>
       ${override}
       ${identityNotices(s).map(([key, data]) => `<p class="dhb-warn"><i class="fa-solid fa-recycle"></i> ${escape(loc(key, data))}</p>`).join("")}
       ${problems.map(p => `<p class="dhb-error">${escape(p)}</p>`).join("")}
+      ${existingBlock(context.existing)}
       ${pack}`;
   }
 
@@ -326,6 +366,7 @@ export class Creator extends ApplicationV2 {
       const value = el.type === "checkbox" ? el.checked : el.value;
       s[d.state] = value;
       if ( d.state === "name" && !s.identifierTouched ) s.identifier = suggestIdentifier(value);
+      if ( d.state === "img" ) s.imgTouched = true;
       if ( d.state === "identifier" ) { s.identifierTouched = true; s.identifier = String(value).trim(); s.override = false; }
     }
     else if ( d.recipe !== undefined ) {
@@ -384,7 +425,7 @@ export class Creator extends ApplicationV2 {
   #useSource(item) {
     Object.assign(this.draft, {
       sourceUuid: item.uuid, sourceName: item.name, base: engine.entryOf(item), keepBase: true,
-      name: loc("Depart.NomCopie", { name: item.name }), img: item.img, identifierTouched: false
+      name: loc("Depart.NomCopie", { name: item.name }), img: item.img, identifierTouched: false, sourceImg: item.img, imgTouched: false
     });
     this.draft.identifier = suggestIdentifier(this.draft.name);
   }
@@ -407,13 +448,13 @@ export class Creator extends ApplicationV2 {
   }
 
   static #onClearSource() {
-    Object.assign(this.draft, { sourceUuid: null, sourceName: null, base: null, name: "", img: "", identifier: "" });
+    Object.assign(this.draft, { sourceUuid: null, sourceName: null, base: null, name: "", img: "", identifier: "", sourceImg: null, imgTouched: false });
     this.render();
   }
 
   static #onPickImage() {
     const FilePicker = foundry.applications.apps.FilePicker.implementation;
-    new FilePicker({ type: "image", current: this.draft.img, callback: path => { this.draft.img = path; this.render(); } }).render({ force: true });
+    new FilePicker({ type: "image", current: this.draft.img, callback: path => { Object.assign(this.draft, { img: path, imgTouched: true }); this.render(); } }).render({ force: true });
   }
 
   static async #onRecreatePack() {
@@ -426,6 +467,8 @@ export class Creator extends ApplicationV2 {
     const s = this.draft;
     if ( this.#identityProblems().length ) return;
     if ( !homebrewPack() ) return ui.notifications.error(loc("Pack.Absent"));
+    // Forceable: the name already exists somewhere; the GM confirms creating it anyway.
+    if ( !(await confirmDespiteExisting(s.name, this.existing)) ) return;
     target.disabled = true;
     try {
       const item = await createCreation(s);

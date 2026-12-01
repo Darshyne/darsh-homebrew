@@ -36,7 +36,16 @@
       { "prefix": "DHB.Coller.Attaque", "values": ["melee", "ranged"] },
       { "prefix": "DHB.Coller.Montee", "values": ["slot", "cantrip"] },
       { "prefix": "DHB.Coller.Periode", "values": ["dawn", "dusk"] },
-      { "prefix": "DHB.Reglages.Coller", "values": ["Nom", "Aide", "Bouton"] }
+      { "prefix": "DHB.Reglages.Coller", "values": ["Nom", "Aide", "Bouton"] },
+      { "prefix": "DHB.Bibliotheque.Genre", "file": "core/library.mjs", "export": "LIBRARY_KINDS" },
+      { "prefix": "DHB.Bibliotheque.Etat", "file": "core/library.mjs", "export": "LIBRARY_STATES" },
+      { "prefix": "DHB.Bibliotheque.EtatAide", "file": "core/library.mjs", "export": "LIBRARY_STATES" },
+      { "prefix": "DHB.Bibliotheque.Origine", "file": "core/library.mjs", "export": "LIBRARY_ORIGINS" },
+      { "prefix": "DHB.Bibliotheque.Tri", "file": "core/library.mjs", "export": "LIBRARY_SORTS" },
+      { "prefix": "DHB.Bibliotheque.Groupe", "file": "core/library.mjs", "export": "LIBRARY_GROUPS" },
+      { "prefix": "DHB.Bibliotheque.Vue", "file": "core/library.mjs", "export": "LIBRARY_LAYOUTS" },
+      { "prefix": "DHB.Bibliotheque.Sens", "values": ["asc", "desc"] },
+      { "prefix": "DHB.Existant.Statut", "values": ["rules", "data", "none", "unknown"] }
     ],
     "minKeys": 120
   },
