@@ -133,7 +133,8 @@ Hooks.once("ready", () => {
           await item?.sheet?.close();
         }
         // `texte`: what the GM reads (a closed "Advanced" part is not in it); `contenu`: everything, folded parts included.
-        return { id: app?.id ?? null, texte: app?.element?.innerText ?? null, contenu: app?.element?.textContent ?? null,
+        return { id: app?.id ?? null, titre: app?.title ?? null, modifier: !!app?.element?.querySelector('[data-action="edit"]'),
+          texte: app?.element?.innerText ?? null, contenu: app?.element?.textContent ?? null,
           assessed: app?.assessed ?? null, boutonsFiche: app?.element?.querySelectorAll("[data-action=\"sheet\"][data-item]").length ?? 0, fiche };
       },
       /** The first actor of the world with an item of this verdict status (`engine`…): `{ uuid, name, item: { id, name, handled } }`, or null. */
@@ -285,26 +286,29 @@ Hooks.once("ready", () => {
   });
 });
 
-// En-tête de la fiche d'un item de l'atelier (dans le compendium ou posé sur une fiche) : rouvrir son automatisation.
+// Header of an item sheet: the Homebrew window of the item — what DAS does with it; for a creation of the workshop, its first
+// action edits the automation (one entry, not two).
 // Hook du cœur V14 `getHeaderControls<Classe>` (client/applications/api/application.mjs:762), fiche d'item de dnd5e 6 :
 // `ItemSheet5e` (module/applications/item/item-sheet.mjs:21).
 Hooks.on("getHeaderControlsItemSheet5e", (app, controls) => {
   if ( !game.user.isGM ) return;
-  // What DAS reads for this item, whatever it is (engine with `api.content.verdict`).
-  if ( engine.verdictSupported() ) controls.push({ icon: `fa-solid fa-magnifying-glass ${DAS_ENTRY}`, label: loc("Verdict.Bouton"), action: "dhbVerdict",
-    onClick: () => VerdictWindow.open(app.document) });
+  if ( engine.verdictSupported() ) {
+    controls.push({ icon: `fa-solid fa-flask ${DAS_ENTRY}`, label: loc("Verdict.Bouton"), action: "dhbVerdict",
+      onClick: () => VerdictWindow.open(app.document) });
+    return;
+  }
+  // An older DAS · Core without the item view: a creation still reopens its automation.
   const identifier = reader.creationIdOf(app.document);
-  if ( !identifier ) return;
-  controls.push({ icon: `fa-solid fa-flask ${DAS_ENTRY}`, label: loc("Fiche.Automatisation"), action: "dhbAutomation",
+  if ( identifier ) controls.push({ icon: `fa-solid fa-flask ${DAS_ENTRY}`, label: loc("Fiche.Automatisation"), action: "dhbAutomation",
     onClick: () => Creator.open(identifier) });
 });
 
-// Header of an actor sheet: the verdict on each of its items. dnd5e 6 `BaseActorSheet`
+// Header of an actor sheet: the Homebrew window of its items. dnd5e 6 `BaseActorSheet`
 // (module/applications/actor/api/base-actor-sheet.mjs:55), parent of the character, NPC and vehicle sheets — the core calls the
 // hook for every class of the chain (client/applications/api/application.mjs, `#callHooks`).
 Hooks.on("getHeaderControlsBaseActorSheet", (app, controls) => {
   if ( !game.user.isGM || !engine.verdictSupported() ) return;
-  controls.push({ icon: `fa-solid fa-magnifying-glass ${DAS_ENTRY}`, label: loc("Verdict.BoutonActeur"), action: "dhbVerdict",
+  controls.push({ icon: `fa-solid fa-flask ${DAS_ENTRY}`, label: loc("Verdict.BoutonActeur"), action: "dhbVerdict",
     onClick: () => VerdictWindow.open(app.document) });
 });
 

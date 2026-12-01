@@ -74,9 +74,9 @@ export class VerdictWindow extends ApplicationV2 {
 
   static DEFAULT_OPTIONS = {
     classes: ["dhb-creator", "dhb-verdict", "das-themed"],
-    window: { icon: "fa-solid fa-magnifying-glass", resizable: true, title: "DHB.Verdict.Titre" },
+    window: { icon: "fa-solid fa-flask", resizable: true, title: "DHB.Verdict.Titre" },
     position: { width: 560, height: 560 },
-    actions: { item: VerdictWindow.#onItem, back: VerdictWindow.#onBack, sheet: VerdictWindow.#onSheet, read: VerdictWindow.#onRead, draft: VerdictWindow.#onDraft, ...REQUEST_ACTIONS }
+    actions: { item: VerdictWindow.#onItem, back: VerdictWindow.#onBack, sheet: VerdictWindow.#onSheet, edit: VerdictWindow.#onEdit, read: VerdictWindow.#onRead, draft: VerdictWindow.#onDraft, ...REQUEST_ACTIONS }
   };
 
   /** Opens the verdict of an item or of an actor's items (one window per document). */
@@ -157,8 +157,13 @@ export class VerdictWindow extends ApplicationV2 {
       view.handled.length ? `<p>${escape(loc("Verdict.GereParCore"))}</p><ul class="dhb-reasons">${view.handled.map(code => `<li>${escape(handledLabel(code))}</li>`).join("")}</ul>` : ""
     ].join("");
     const notApplied = view.notes.includes("NotApplied") ? `<p class="dhb-warn">${escape(loc("Verdict.Note.NotApplied"))}</p>` : "";
+    // A creation of the workshop: editing its automation comes first. Any other item: one line says it is not homebrew.
+    const creation = creationIdOf(item);
+    const edit = creation ? `<button type="button" data-action="edit"><i class="fa-solid fa-flask"></i> ${escape(loc("Verdict.Modifier"))}</button>` : "";
+    const notOwn = creation ? "" : `<p class="dhb-hint">${escape(loc("Verdict.PasUneCreation"))}</p>`;
     return `<header class="dhb-verdict-head">${back}<h3>${escape(item.name)}</h3>
-        <button type="button" data-action="sheet"><i class="fa-solid fa-up-right-from-square"></i> ${escape(loc("Verdict.OuvrirFiche"))}</button></header>
+        ${edit}<button type="button" data-action="sheet"><i class="fa-solid fa-up-right-from-square"></i> ${escape(loc("Verdict.OuvrirFiche"))}</button></header>
+      ${notOwn}
       ${this.#status(assessment)}
       ${notApplied}
       ${plain}
@@ -310,6 +315,12 @@ export class VerdictWindow extends ApplicationV2 {
     if ( !item ) return;
     const creation = creationIdOf(item);
     return creation ? Creator.open(creation, { read: true }) : Creator.openFromItem(item, { read: true });
+  }
+
+  /** Opens the creator on the automation of the creation shown. */
+  static #onEdit() {
+    const creation = this.#item ? creationIdOf(this.#item) : null;
+    if ( creation ) Creator.open(creation);
   }
 
   /** Opens an item's sheet: the item of the row clicked in an actor's list, or the item shown. */

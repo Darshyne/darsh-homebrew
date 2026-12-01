@@ -13,7 +13,7 @@ answers three questions about any item in your world — a spell, a class featur
 of equipment, a consumable or a monster feature, whether it comes from the SRD, a book module, an importer such as
 DDB Importer, a third-party compendium or your own hands:
 
-- **What does DAS automate for this item?** The **DAS verdict**.
+- **What does DAS automate for this item?** The **Homebrew** entry of its sheet.
 - **How do I automate it?** The **creator**, step by step, from scratch, from an existing item, or from a pasted text.
 - **And if DAS cannot do it?** A **request**, prefilled, on DAS · Core's public tracker.
 
@@ -21,9 +21,9 @@ It **requires [DAS · Core](https://github.com/Darshyne/dnd5e-combat)** (`dnd5e-
 (`api.content.recipes`) defines what the creator can offer: what DAS · Core cannot do, the creator cannot offer.
 DAS · Core does not depend on this module and runs without it.
 
-## The DAS verdict
+## The Homebrew window of an item
 
-GM only. **DAS verdict** in the header of an item sheet (or **DAS verdict (items)** on an actor sheet, for all its items,
+GM only. **Homebrew** in the header of an item sheet (or **Homebrew (items)** on an actor sheet, for all its items,
 the least covered first). For one item it says:
 
 - whether DAS · Core reads **rules** for it, only its **dnd5e data** (attack, save, damage and healing are resolved, what only
@@ -37,7 +37,7 @@ It lists what is declared, not what was tested in play.
 ## The creator
 
 GM only. In the Items sidebar, **Create (Homebrew)**. To edit a creation later, open its sheet (in the compendium or on an
-actor) and use **Automation (Homebrew)** in the window header.
+actor) and use **Homebrew** in the window header, then **Edit the automation**.
 
 - **Start from scratch, or from any existing item**: drop a spell or a feature into the creator and it keeps its
   activities, effects and current automation — you only change what differs ("like Thunderwave, but cold").
@@ -56,7 +56,7 @@ actor) and use **Automation (Homebrew)** in the window header.
 
 ## Reading a text: a first draft
 
-**Read the text** (in the DAS verdict and in the creator's last step) reads the item's description and proposes
+**Read the text** (in the Homebrew window and in the creator's last step) reads the item's description and proposes
 automations, each with the words it was read from: **read word for word** (ticked), **guessed** (unticked, to check), or
 **already done** by the item's data or by a rule DAS · Core already reads. It also lists what DAS · Core can play but the
 creator cannot write yet, what nothing in DAS does, and the sentences it did not understand. Nothing is applied until you
@@ -73,7 +73,7 @@ in two when guessed. Always check before saving.
 
 ## Requesting an automation
 
-In the DAS verdict of an item DAS does not cover (or covers only in part), **Request this automation** shows the exact
+In the Homebrew window of an item DAS does not cover (or covers only in part), **Request this automation** shows the exact
 text of a request for DAS · Core's public GitHub tracker — the item's name, identifier, book and page, importer, what DAS
 reads today, versions — then looks for an open request about the same identifier. **The item's description is never
 included, nor anything else from your world**; only the identifier is sent to GitHub's search. Nothing is posted: the

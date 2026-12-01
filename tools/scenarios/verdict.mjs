@@ -66,6 +66,10 @@ export default {
     ctx.expect(keys.every(k => detail.contenu.includes(k)) && detail.contenu.includes(shipped.verdict.identifier), `Advanced holds them (${keys.join(", ")})`);
     ctx.expect(/(?:Automated by|Automatisé par) ?:[^\n]*DAS · Core/.test(detail.texte) === shipped.verdict.layers.some(l => l.layer === "shipped"), "DAS · Core named as origin when it ships the rule");
     ctx.expect(/tested|testée/.test(detail.texte), "the caveat: declared, not tested");
+    ctx.expect(/^Homebrew — /.test(detail.titre ?? "") && !/verdict/i.test(`${detail.titre} ${detail.texte}`),
+      `the window is "Homebrew — <name>", no "verdict" a GM can read (${detail.titre})`);
+    ctx.expect(!detail.modifier && /Not a Homebrew creation|Pas une création Homebrew/.test(detail.texte),
+      "an item that is not a creation: one line says so, no \"Edit the automation\"");
     const advanced = await hb("verdictFenetre", { uuid, itemId: shipped.id, avance: true });
     await hb("fermer");
     const again = await hb("verdictFenetre", { uuid, itemId: shipped.id });
@@ -83,6 +87,17 @@ export default {
       ctx.expect(/Handled by DAS · Core's code|Géré par le code de DAS · Core/.test(win.texte ?? ""), "and the window says what DAS · Core does with it");
       await hb("fermer");
     }
+
+    // --- A creation of the workshop: "Edit the automation" first ------------------------------------------------------
+    const CREATION = "scenario-homebrew-door";
+    await hb("retirer", { identifier: CREATION, deleteItem: true }).catch(() => {});
+    const created = await hb("creer", { sourceUuid: "Compendium.dnd5e.spells24.Item.phbsplThunderwav", name: "Door Wave", identifier: CREATION, base: null });
+    ctx.restore(() => hb("retirer", { identifier: CREATION, deleteItem: true }).catch(() => {}));
+    const own = await hb("verdictFenetre", { uuid: created });
+    ctx.expect(own.modifier === true && /Edit the automation|Modifier l'automatisation/.test(own.texte ?? "")
+      && !/Not a Homebrew creation|Pas une création Homebrew/.test(own.texte ?? ""), "a creation: its Homebrew window offers \"Edit the automation\"");
+    await hb("fermer");
+    await hb("retirer", { identifier: CREATION, deleteItem: true });
 
     // --- A pack names itself -----------------------------------------------------------------------------------------
     const target = plain.find(i => plain.filter(o => o.verdict.identifier === i.verdict.identifier).length === 1);
