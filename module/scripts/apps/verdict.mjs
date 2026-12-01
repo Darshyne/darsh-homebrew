@@ -174,8 +174,12 @@ export class VerdictWindow extends ApplicationV2 {
       ? `<code>${escape(view.identifier)}</code>${view.identifierFrom
         ? ` <span class="dhb-hint">${escape(loc(`Verdict.De.${view.identifierFrom}`, { alias: view.alias ?? "" }))}</span>` : ""}`
       : escape(loc("Verdict.SansIdentifiant"));
-    // Rules written for an activity or an effect this item lacks: named, with who wrote them.
-    const unresolved = view.unresolved.map(u => `<li>${escape(loc("Verdict.NonResolu", { key: u.key, selector: u.selector, origin: originLabel(u) }))}</li>`).join("");
+    // Rules written for an activity or an effect this item lacks (or has several of): named, with who wrote them.
+    const unresolved = view.unresolved.map(u => `<li>${escape(loc((u.reason === "several") ? "Verdict.NonResoluPlusieurs" : "Verdict.NonResolu",
+      { key: u.key, selector: u.selector, origin: originLabel(u) }))}</li>`).join("");
+    // What each role selector designates on this item.
+    const selectors = view.selectors.map(s => `<li><code>${escape(s.selector)}</code> → <code>${escape(s.target)}</code> <span class="dhb-hint">${
+      escape(loc("Verdict.SelecteurDe", { key: s.key, origin: originLabel(s) }))}</span></li>`).join("");
     const notes = view.notes.filter(code => code !== "NotApplied").map(code => `<p class="dhb-warn">${escape(loc(`Verdict.Note.${code}`))}</p>`).join("");
     const keyHtml = k => {
       const label = keyLabel(k.key);
@@ -195,6 +199,7 @@ export class VerdictWindow extends ApplicationV2 {
         ${notes}
         ${unresolved ? `<ul class="dhb-reasons">${unresolved}</ul>` : ""}
         ${origins ? `<h5>${escape(loc("Verdict.Regles"))}</h5>${origins}` : ""}
+        ${selectors ? `<h5>${escape(loc("Verdict.Selecteurs"))}</h5><ul class="dhb-reasons">${selectors}</ul>` : ""}
         ${view.handled.length ? `<p>${escape(loc("Verdict.CodesGeres"))} ${view.handled.map(c => `<code>${escape(c)}</code>`).join(" ")}</p>` : ""}
         <h5>${escape(loc("Verdict.Donnees"))}</h5>
         <p>${activities}${view.effects ? ` · ${escape(loc("Verdict.Effets", { count: view.effects }))}` : ""}</p>

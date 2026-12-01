@@ -53,13 +53,18 @@ describe("item verdict, in the workshop's words", () => {
       { layer: "registered", source: "pack:winter", keys: ["curesOn"], redundant: [], unresolved: ["@attack"] },
       { layer: "world", source: null, keys: [], redundant: [], unresolved: ["@effect:2"] }
     ], unresolved: [
-      { layer: "registered", source: "pack:winter", key: "usageLimits", selector: "@attack" },
+      { layer: "registered", source: "pack:winter", key: "usageLimits", selector: "@attack", reason: "none" },
       { layer: "world", source: null, key: "savedEffects", selector: "@effect:2" }
-    ] }, ctx);
+    ], selectors: [{ layer: "registered", source: "pack:winter", key: "curesOn", selector: "@save:wis", id: "importSave000001" }] }, ctx);
     expect(view.unresolved).toEqual([
-      { kind: "pack", id: "winter", key: "usageLimits", selector: "@attack" },
-      { kind: "world", id: null, key: "savedEffects", selector: "@effect:2" }
+      { kind: "pack", id: "winter", key: "usageLimits", selector: "@attack", reason: "none" },
+      { kind: "world", id: null, key: "savedEffects", selector: "@effect:2", reason: "none" }
     ]);
+    expect(view.selectors).toEqual([{ kind: "pack", id: "winter", key: "curesOn", selector: "@save:wis", target: "importSave000001" }]);
+    // Several alike, no rank: told apart from "nothing".
+    expect(describeVerdict({ ...base, unresolved: [{ layer: "world", source: null, key: "curesOn", selector: "@save", reason: "several" }] }, ctx)
+      .unresolved[0].reason).toBe("several");
+    expect(describeVerdict(base, ctx).selectors).toEqual([]);
     expect(view.origins.map(o => o.unresolved)).toEqual([["@attack"], ["@effect:2"]]);
     expect(view.notes).toEqual(["Unresolved"]);
   });
