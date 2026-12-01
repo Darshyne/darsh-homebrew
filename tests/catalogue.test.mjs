@@ -12,6 +12,26 @@ const { validateEntry } = await core("content.mjs");
 const form = readFileSync(new URL("../module/scripts/apps/automation-form.mjs", import.meta.url), "utf8");
 const drawn = Array.from(form.matchAll(/case "([A-Za-z]+)":/g), m => m[1]);
 
+describe("the recipes offered: the ones the form can draw (adapter/engine.mjs)", () => {
+  it("DRAWN_KINDS is what the form draws: each `case` of fieldInput, and the condition editor", async () => {
+    const { DRAWN_KINDS } = await import("../module/scripts/adapter/engine.mjs");
+    expect([...DRAWN_KINDS].sort()).toEqual([...new Set([...drawn.filter(k => FIELD_KINDS.includes(k)), "condition"])].sort());
+  });
+
+  it("with listFor (DAS · Core 0.298.0+): the recipes of every drawn kind; without it: the engine's list as it is", async () => {
+    const { recipes } = await import("../module/scripts/adapter/engine.mjs");
+    const all = { a: { fields: [{ kind: "formula" }] }, b: { fields: [{ kind: "futureKind" }] } };
+    const listFor = kinds => Object.fromEntries(Object.entries(all).filter(([, r]) => r.fields.every(f => kinds.includes(f.kind))));
+    globalThis.game = { modules: { get: () => ({ api: { content: { recipes: { version: 1, all, list: {}, listFor } } } }) } };
+    expect(Object.keys(recipes().list)).toEqual(["a"]);
+    expect(recipes().version).toBe(1);
+    const older = { version: 1, list: all };
+    globalThis.game = { modules: { get: () => ({ api: { content: { recipes: older } } }) } };
+    expect(recipes().list).toBe(all);
+    delete globalThis.game;
+  });
+});
+
 describe("the creator follows the engine's catalogue", () => {
   it("every field kind of the catalogue has its input in the form", () => {
     // `condition` has its own editor (`conditionInput`), the others a `case` of `fieldInput`.

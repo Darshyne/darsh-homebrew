@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { describeVerdict, originOf, summarizeActor, ORIGIN_KINDS, STATUSES } from "../module/scripts/core/verdict.mjs";
+import { describeVerdict, originOf, summarizeActor, assessItem, ORIGIN_KINDS, STATUSES, ASSESSMENTS } from "../module/scripts/core/verdict.mjs";
 import { existsSync } from "node:fs";
 import { resolve } from "node:path";
 import { pathToFileURL } from "node:url";
@@ -53,13 +53,18 @@ describe("item verdict, in the workshop's words", () => {
       { layer: "registered", source: "pack:winter", keys: ["curesOn"], redundant: [], unresolved: ["@attack"] },
       { layer: "world", source: null, keys: [], redundant: [], unresolved: ["@effect:2"] }
     ], unresolved: [
-      { layer: "registered", source: "pack:winter", key: "usageLimits", selector: "@attack" },
+      { layer: "registered", source: "pack:winter", key: "usageLimits", selector: "@attack", reason: "none" },
       { layer: "world", source: null, key: "savedEffects", selector: "@effect:2" }
-    ] }, ctx);
+    ], selectors: [{ layer: "registered", source: "pack:winter", key: "curesOn", selector: "@save:wis", id: "importSave000001" }] }, ctx);
     expect(view.unresolved).toEqual([
-      { kind: "pack", id: "winter", key: "usageLimits", selector: "@attack" },
-      { kind: "world", id: null, key: "savedEffects", selector: "@effect:2" }
+      { kind: "pack", id: "winter", key: "usageLimits", selector: "@attack", reason: "none" },
+      { kind: "world", id: null, key: "savedEffects", selector: "@effect:2", reason: "none" }
     ]);
+    expect(view.selectors).toEqual([{ kind: "pack", id: "winter", key: "curesOn", selector: "@save:wis", target: "importSave000001" }]);
+    // Several alike, no rank: told apart from "nothing".
+    expect(describeVerdict({ ...base, unresolved: [{ layer: "world", source: null, key: "curesOn", selector: "@save", reason: "several" }] }, ctx)
+      .unresolved[0].reason).toBe("several");
+    expect(describeVerdict(base, ctx).selectors).toEqual([]);
     expect(view.origins.map(o => o.unresolved)).toEqual([["@attack"], ["@effect:2"]]);
     expect(view.notes).toEqual(["Unresolved"]);
   });
@@ -81,13 +86,35 @@ describe("item verdict, in the workshop's words", () => {
     expect(odd.identifierFrom).toBe(null);
   });
 
-  it("an actor: nothing-to-automate items counted, the others from the least to the most covered", () => {
+  it("is there something left to do? automated, dnd5e enough, what is not automated, or why DAS cannot tell", () => {
+    const data = describeVerdict({ ...base, status: "data", data: { activities: { save: 1 }, effects: 0 } }, ctx);
+    const draft = (over={}) => ({ proposals: [], gaps: [], unread: [], hasText: true, language: { read: "en", rulesRead: true }, ...over });
+    expect(assessItem(null, null)).toBe(null);
+    expect(assessItem(describeVerdict({ ...base, status: "rules" }, ctx), null).state).toBe("automated");
+    const engine = describeVerdict({ ...base, status: "engine", handled: ["multiattack"] }, ctx);
+    expect(engine.handled).toEqual(["multiattack"]);
+    expect(assessItem(engine, null).state).toBe("automated");
+    expect(assessItem(data, null).state).toBe("notRead");
+    expect(assessItem(data, { draft: draft(), status: "automated" }).state).toBe("dnd5eEnough");
+    const missing = assessItem(data, { status: "partial", draft: draft({
+      proposals: [{ state: "read", kinds: ["forcedMove"] }, { state: "covered", kinds: ["outcomeStatus"] }, { state: "toCheck", kinds: ["forcedMove", "teleport"] }],
+      gaps: [{ gap: "noBrick", kind: "willinglyMoves" }], unread: ["x"] }) });
+    expect(missing).toEqual({ state: "toAutomate", missing: ["forcedMove", "teleport", "willinglyMoves"], unread: 1 });
+    expect(assessItem(data, { draft: draft({ hasText: false }), status: "nothingRead" }).state).toBe("noText");
+    expect(assessItem(data, { draft: draft({ language: { read: "fr", rulesRead: false } }), status: "nothingRead" }).state).toBe("notEnglish");
+    expect(assessItem(data, { draft: draft(), status: "nothingRead" }).state).toBe("unrecognised");
+  });
+
+  it("an actor: items with nothing to show counted, the others from the most to the least in need of attention", () => {
     const rules = { ...base, status: "rules", layers: [{ layer: "shipped", source: null, keys: ["recast"], redundant: [] }] };
     const data = { ...base, status: "data", data: { activities: { attack: 1 }, effects: 0 } };
-    const out = summarizeActor([{ id: "a", name: "Zeal", verdict: rules }, { id: "b", name: "Rope", verdict: base },
-      { id: "c", name: "Bolt", verdict: data }, { id: "d", name: "Arc", verdict: data }, { id: "e", name: "Old", verdict: null }], ctx);
-    expect(out.counts).toEqual({ rules: 1, data: 2, none: 1 });
-    expect(out.rows.map(r => r.name)).toEqual(["Arc", "Bolt", "Zeal"]);
+    const read = (status, over={}) => ({ status, draft: { proposals: [], gaps: [], unread: [], hasText: true, language: { read: "en", rulesRead: true }, ...over } });
+    const out = summarizeActor([{ id: "a", name: "Zeal", verdict: rules }, { id: "b", name: "Rope", verdict: base, read: read("nothingRead", { hasText: false }) },
+      { id: "c", name: "Bolt", verdict: data, read: read("automated") }, { id: "d", name: "Arc", verdict: data, read: read("partial", { gaps: [{ kind: "teleport" }] }) },
+      { id: "f", name: "Hush", verdict: base, read: read("nothingRead") }, { id: "e", name: "Old", verdict: null }], ctx);
+    expect(out.hidden).toBe(1);
+    expect(out.counts).toEqual(Object.fromEntries(ASSESSMENTS.map(s => [s, { toAutomate: 1, unrecognised: 1, dnd5eEnough: 1, automated: 1 }[s] ?? 0])));
+    expect(out.rows.map(r => r.name)).toEqual(["Arc", "Hush", "Bolt", "Zeal"]);
   });
 });
 
@@ -104,5 +131,27 @@ describe("with the engine's verdict", async () => {
     expect(view.origins.map(o => o.kind)).toEqual(["engine", "pack"]);
     expect(view.notes).toEqual(["Redundant"]);
     for ( const layer of mod.VERDICT_LAYERS ) expect(ORIGIN_KINDS).toContain(originOf({ layer, source: "x" }, OWN).kind);
+  });
+});
+
+describe("the Homebrew entry of a sheet: greyed when DAS already automates", async () => {
+  const { entryDone, actorEntryDone } = await import("../module/scripts/core/verdict.mjs");
+  it("an item: rules that apply, or handled in the engine's code; never a creation, never an item without rule", () => {
+    expect(entryDone({ status: "rules", applies: true })).toBe(true);
+    expect(entryDone({ status: "rules", applies: false })).toBe(false);
+    expect(entryDone({ status: "engine" })).toBe(true);
+    expect(entryDone({ status: "data" })).toBe(false);
+    expect(entryDone({ status: "none" })).toBe(false);
+    expect(entryDone({ status: "rules", applies: true }, { creation: true })).toBe(false);
+    expect(entryDone(null)).toBe(false);
+  });
+  it("an actor: every item that does something is done; items without activity nor rule do not count", () => {
+    const rules = { verdict: { status: "rules", applies: true } };
+    const none = { verdict: { status: "none" } };
+    expect(actorEntryDone([rules, none, { verdict: { status: "engine" } }])).toBe(true);
+    expect(actorEntryDone([rules, { verdict: { status: "data" } }])).toBe(false);
+    expect(actorEntryDone([rules, { ...rules, creation: true }])).toBe(false);
+    expect(actorEntryDone([none])).toBe(false);
+    expect(actorEntryDone([])).toBe(false);
   });
 });

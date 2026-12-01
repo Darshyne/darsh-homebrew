@@ -7,9 +7,9 @@
  * Nothing is sent anywhere: the reading is the engine's rule-based reader, in this browser.
  * All the logic is in core/import.mjs, core/draft.mjs and runtime/reader.mjs; here, only the display and the clicks.
  */
-import { MODULE_ID, loc, escape } from "../shared.mjs";
+import { MODULE_ID, loc, escape, option, labelOf } from "../shared.mjs";
 import { suggestIdentifier } from "../core/creations.mjs";
-import { PASTE_NATURES, ACTIVITY_KINDS } from "../core/import.mjs";
+import { PASTE_NATURE_KEYS, ACTIVITY_KINDS } from "../core/import.mjs";
 import { homebrewPack } from "../adapter/compendium.mjs";
 import { readerSupported } from "../adapter/engine.mjs";
 import { identityProblems } from "../runtime/workshop.mjs";
@@ -19,8 +19,6 @@ import { Creator } from "./creator.mjs";
 
 const { ApplicationV2 } = foundry.applications.api;
 
-const option = (value, label, selected) => `<option value="${escape(value)}" ${selected ? "selected" : ""}>${escape(label)}</option>`;
-const labelOf = entry => game.i18n.localize((typeof entry === "string") ? entry : (entry?.label ?? entry?.name ?? ""));
 const configOptions = (table, current, { blank=false }={}) => `${blank ? option("", "—", !current) : ""}${Object.entries(table ?? {}).map(([k, v]) => option(k, labelOf(v) || k, k === current)).join("")}`;
 
 export class PasteWindow extends ApplicationV2 {
@@ -73,7 +71,7 @@ export class PasteWindow extends ApplicationV2 {
         <textarea class="dhb-paste-text" data-state="text" rows="16" placeholder="${escape(loc("Coller.Exemple"))}">${escape(s.text)}</textarea>
         <div class="dhb-paste-options">
           <label>${escape(loc("Coller.Champ.nature"))} <select data-state="nature">${option("auto", loc("Coller.Auto"), s.nature === "auto")}
-            ${Object.keys(PASTE_NATURES).map(n => option(n, loc(`Coller.Nature.${n}`), s.nature === n)).join("")}</select></label>
+            ${PASTE_NATURE_KEYS.map(n => option(n, loc(`Coller.Nature.${n}`), s.nature === n)).join("")}</select></label>
           <label>${escape(loc("Coller.Langue"))} <select data-state="language">${option("auto", loc("Coller.Auto"), s.language === "auto")}
             ${["en", "fr"].map(l => option(l, loc(`Lecture.Langue.${l}`), s.language === l)).join("")}</select></label>
         </div>
@@ -99,7 +97,7 @@ export class PasteWindow extends ApplicationV2 {
     const select = (path, options) => `<select data-field="${path}">${options}</select>`;
 
     const rows = [];
-    rows.push(this.#field("nature", select("nature", Object.keys(PASTE_NATURES).map(n => option(n, loc(`Coller.Nature.${n}`), f.nature === n)).join(""))));
+    rows.push(this.#field("nature", select("nature", PASTE_NATURE_KEYS.map(n => option(n, loc(`Coller.Nature.${n}`), f.nature === n)).join(""))));
     rows.push(this.#field("name", input("name", f.name)));
     rows.push(this.#field("identifier", input("identifier", s.identifier), { mark: "default" }));
     if ( f.nature === "spell" ) {
@@ -136,7 +134,7 @@ export class PasteWindow extends ApplicationV2 {
       rows.push(this.#field("damage", parts || `<span class="dhb-hint">${escape(loc("Coller.Aucun"))}</span>`));
     }
     rows.push(this.#field("area", `${select("area.shape", `${option("", loc("Coller.Aucun"), !f.area)}${["sphere", "radius", "cone", "cube", "cylinder", "line"].map(k => option(k, labelOf(CONFIG.DND5E.areaTargetTypes?.[k]) || k, f.area?.shape === k)).join("")}`)}
-      ${f.area ? `${input("area.size", f.area.size, "number", "min=\"0\"")} <span class="dhb-hint">ft</span>` : ""}`));
+      ${f.area ? `${input("area.size", f.area.size, "number", "min=\"0\"")} <span class="dhb-hint">${escape(CONFIG.DND5E.movementUnits?.ft?.abbreviation ?? "ft")}</span>` : ""}`));
     if ( f.scaling.mode !== "none" ) rows.push(this.#field("scaling", `<label>${check("scalingKept", true)} ${escape(loc(`Coller.Montee.${f.scaling.mode}`, { formula: f.scaling.formula, above: f.scaling.above ?? "" }))}</label>`));
     if ( f.status ) rows.push(this.#field("status", `<label>${check("status.apply", f.status.apply)} ${escape(loc("Coller.Etat", { status: labelOf(CONFIG.DND5E.conditionTypes?.[f.status.status]) || f.status.status }))}</label>`));
 
@@ -144,7 +142,7 @@ export class PasteWindow extends ApplicationV2 {
     const blocked = problems.length || !homebrewPack() || (reading.nature === "creature");
     return `<div class="dhb-step dhb-review">
         <div class="dhb-review-top">
-          ${readingFacts(draft)}
+          ${readingFacts(draft, { markup: true })}
           ${readingWarnings(draft)}
           ${notes.map(code => `<p class="${["natureUnsure", "creature"].includes(code) ? "dhb-warn" : "dhb-hint"}"><i class="fa-solid fa-circle-info"></i> ${escape(loc(`Coller.Note.${code}`))}</p>`).join("")}
         </div>

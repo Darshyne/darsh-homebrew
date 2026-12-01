@@ -8,7 +8,7 @@ import { MODULE_ID, loc, escape } from "../shared.mjs";
 import { requestOffer } from "../core/request.mjs";
 import { requestFor, findExisting, readingForRequest } from "../runtime/request.mjs";
 import { verdictOf } from "../adapter/engine.mjs";
-import { describeVerdict } from "../core/verdict.mjs";
+import { describeVerdict, assessItem } from "../core/verdict.mjs";
 
 /** The DAS Discord's public invite (the one the site and the READMEs give). */
 export const DISCORD_URL = "https://discord.gg/PDSq8dYdTP";
@@ -27,8 +27,10 @@ function stateOf(app, item) {
 /** The block under the item's verdict: the offer, or the preview and what the search found. */
 export function requestBlock(app, item) {
   const verdict = verdictOf(item);
-  // The reading of the text, only if the GM asked for it in this window ("Read the text", lot 4): never read here.
-  const offer = requestOffer(describeVerdict(verdict, { ownSource: MODULE_ID }), readingForRequest(app.readings?.get(item.uuid)));
+  // The reading of the text the verdict window made (on opening, for an item with no rule): never read here.
+  const read = app.readings?.get(item.uuid) ?? null;
+  const view = describeVerdict(verdict, { ownSource: MODULE_ID });
+  const offer = requestOffer(view, readingForRequest(read), assessItem(view, read));
   if ( !offer ) return "";
   const state = stateOf(app, item);
   const discord = `<a class="dhb-request-discord" href="${DISCORD_URL}" target="_blank" rel="noopener noreferrer">

@@ -37,7 +37,6 @@ export const IGNORED_SCOPES = Object.freeze(["core", "dnd5e", "babele", "exportS
 export const FORM_FIELDS = Object.freeze(["item", "identifier", "book", "importer", "verdict", "versions", "details"]);
 
 const MAX_NAME = 120;
-const MAX_LINE = 160;
 
 const clip = (value, max) => {
   const s = String(value ?? "").replace(/\s+/g, " ").trim();
@@ -100,6 +99,7 @@ function capped(lines, max) {
 
 const STATUS_TEXT = {
   rules: "rules — DAS reads rules for this item",
+  engine: "engine — no rule, DAS · Core handles the item in its own code",
   data: "data only — no rule; its dnd5e activities are resolved by the general rules",
   none: "nothing — no rule and no activity"
 };
@@ -143,7 +143,7 @@ function originText({ kind, id }, titles) {
  *   keys only, never a word of the text. Absent: the text was not read.
  * @param {number} [input.limit]  Longest URL (default `URL_LIMIT`).
  * @returns {{kind: string, title: string, body: string, url: string, formUrl: string, truncated: boolean,
- *   identifier: string|null, search: {query: string, url: string}|null, fields: Record<string, string>}}
+ *   identifier: string|null, search: {query: string, url: string}|null}}
  */
 export function buildRequest({ kind, item, view, importer=null, homebrew={}, titles={}, versions={}, reading=null, limit=URL_LIMIT }) {
   const facts = itemFacts(item);
@@ -222,9 +222,11 @@ export function buildRequest({ kind, item, view, importer=null, homebrew={}, tit
     while ( body.length && (urlOf(body + note).length > limit) ) body = body.slice(0, Math.floor(body.length * 0.9));
     body += note;
   }
+  // The same request as the issue form's fields: kept for the day the button opens the form (`template=`) instead of a prefilled
+  // body. Not used by the window today (SPEC, lot 5: a form absent from the Core's `main` would lose everything).
   const formUrl = `${base}?template=${encodeURIComponent(ISSUE_FORM)}&title=${encodeURIComponent(title)}`
     + FORM_FIELDS.map(id => `&${id}=${encodeURIComponent(built.all[id] ?? "")}`).join("");
-  return { kind, title, body, url: urlOf(body), formUrl, truncated, identifier, search: searchFor(identifier), fields: built.all };
+  return { kind, title, body, url: urlOf(body), formUrl, truncated, identifier, search: searchFor(identifier) };
 }
 
 /**
@@ -255,11 +257,13 @@ export function existingIssue(answer, identifier) {
 }
 
 /**
- * When the button shows: no rule, or rules but the text the GM had read asks for more (lot 4, `requestOf`). `problem` for the
- * smaller "report" link.
+ * Which link the verdict shows: `request` (the button) when something is left to do or DAS cannot tell, `problem` (the smaller
+ * "report" link) when the item is automated or dnd5e's data is enough. With the item's assessment (core/verdict.mjs
+ * `assessItem`) when there is one; without it, from the status and the reading (`requestOf`).
  */
-export function requestOffer(view, reading=null) {
+export function requestOffer(view, reading=null, assessment=null) {
   if ( !view ) return null;
-  if ( (view.status !== "rules") || (Array.isArray(reading?.missing) && reading.missing.length) ) return "request";
+  if ( assessment?.state ) return ["automated", "dnd5eEnough"].includes(assessment.state) && !(reading?.missing?.length) ? "problem" : "request";
+  if ( !["rules", "engine"].includes(view.status) || (Array.isArray(reading?.missing) && reading.missing.length) ) return "request";
   return "problem";
 }

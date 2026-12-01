@@ -15,12 +15,15 @@ function mechanicLabel(kind) {
 const quote = fragment => fragment ? `<blockquote class="dhb-fragment">${escape(fragment)}</blockquote>` : "";
 const known = (list, value, fallback) => list.includes(value) ? value : fallback;
 
-/** One line: which text was read, in which language, with which markup — and that rules are read in English only. */
-export function readingFacts(draft, { source=null }={}) {
+/**
+ * One line: which text was read, in which language — and that rules are read in English only. The markup (HTML, Markdown…) only
+ * where the GM pasted the text (`markup`): elsewhere it says nothing to a GM.
+ */
+export function readingFacts(draft, { source=null, markup=false }={}) {
   const language = loc(`Lecture.Langue.${known(LANGUAGES, draft.language.read, "unknown")}`);
-  const markup = draft.markup.map(m => loc(`Lecture.Balisage.${known(MARKUPS, m, "plain")}`)).join(", ");
+  const kinds = markup ? draft.markup.map(m => loc(`Lecture.Balisage.${known(MARKUPS, m, "plain")}`)).join(", ") : "";
   const from = source ? `${loc(`Lecture.Texte.${known(TEXT_SOURCES, source, "description")}`)} · ` : "";
-  return `<p class="dhb-hint dhb-reading-facts"><i class="fa-solid fa-language"></i> ${escape(from)}${escape(loc("Lecture.Faits", { language, markup }))}
+  return `<p class="dhb-hint dhb-reading-facts"><i class="fa-solid fa-language"></i> ${escape(from)}${escape(loc("Lecture.Faits", { language }))}${kinds ? ` ${escape(loc("Lecture.FaitsBalisage", { markup: kinds }))}` : ""}
     ${escape(loc("Lecture.AnglaisSeul"))}</p>`;
 }
 
@@ -51,7 +54,7 @@ export function draftPanel(draft, { status=null, source=null, interactive=false 
         ${p.fragments.map(quote).join("")}
       </li>`;
   }).join("");
-  const gapList = gap => draft.gaps.filter(g => g.gap === gap).map(g => `<li><strong>${escape(mechanicLabel(g.kind))}</strong>${g.key ? ` <code>${escape(g.key)}</code>` : ""}${quote(g.fragment)}</li>`).join("");
+  const gapList = gap => draft.gaps.filter(g => g.gap === gap).map(g => `<li><strong>${escape(mechanicLabel(g.kind))}</strong>${quote(g.fragment)}</li>`).join("");
   const engineOnly = gapList("engineOnly");
   const noBrick = gapList("noBrick");
   const native = draft.native.filter(n => !n.onItem).map(n => `<li><strong>${escape(mechanicLabel(n.kind))}</strong>${quote(n.fragment)}</li>`).join("");

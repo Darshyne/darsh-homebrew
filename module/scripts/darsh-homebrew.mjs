@@ -4,7 +4,8 @@
  * Requiert le moteur `dnd5e-combat` et ne passe que par son API publique (adapter/engine.mjs) ; le moteur ne connaît pas ce
  * module et tourne sans lui.
  */
-import { MODULE_ID, loc } from "./shared.mjs";
+import { MODULE_ID, loc, DAS_ENTRY, DAS_ENTRY_DONE, dasEntriesLast } from "./shared.mjs";
+import { entryDone, actorEntryDone } from "./core/verdict.mjs";
 import { registerSettings, readStore } from "./adapter/store.mjs";
 import { install, homebrewPack } from "./adapter/compendium.mjs";
 import { registerRegistry, refresh, currentTable, packProblems } from "./runtime/registry.mjs";
@@ -20,7 +21,6 @@ import * as packs from "./runtime/packs.mjs";
 import * as engine from "./adapter/engine.mjs";
 import * as workshop from "./runtime/workshop.mjs";
 
-const creationIdOf = reader.creationIdOf;
 
 Hooks.once("init", () => {
   registerSettings(() => refresh());
@@ -111,10 +111,43 @@ Hooks.once("ready", () => {
         return { supported: engine.verdictSupported(), items: items.map(item => ({ id: item.id, name: item.name, verdict: engine.verdictOf(item) })) };
       },
       /** Opens the verdict window on a document (uuid), optionally on one item of the actor, and returns its text. */
-      verdictFenetre: async ({ uuid, itemId=null }) => {
+      /**
+       * Opens the verdict window on a document (uuid), optionally on one item of the actor, and returns its text — for an actor's
+       * list, once every item was read (at most 6 s).
+       */
+      verdictFenetre: async ({ uuid, itemId=null, avance, ficheDe=null }) => {
+        // `avance`: open or close the "Advanced" part for this user first (it is remembered per user).
+        if ( typeof avance === "boolean" ) await game.user.setFlag(MODULE_ID, "verdictAdvanced", avance);
         const app = await VerdictWindow.open(await fromUuid(uuid));
         if ( itemId && app ) { app.itemId = itemId; await app.render(); }
-        return { id: app?.id ?? null, texte: app?.element?.innerText ?? null };
+        for ( let i = 0; app && !itemId && (app.subject?.documentName === "Actor") && !app.assessed && (i < 120); i++ ) {
+          await new Promise(resolve => setTimeout(resolve, 50));
+        }
+        await new Promise(resolve => setTimeout(resolve, 50));
+        // `ficheDe`: click the "open the sheet" button of that item's row, and tell whether its sheet opened.
+        let fiche = null;
+        if ( ficheDe && app ) {
+          const item = app.subject?.items?.get(ficheDe);
+          app.element?.querySelector(`[data-action="sheet"][data-item="${ficheDe}"]`)?.click();
+          for ( let i = 0; (i < 40) && !item?.sheet?.rendered; i++ ) await new Promise(resolve => setTimeout(resolve, 50));
+          fiche = !!item?.sheet?.rendered;
+          await item?.sheet?.close();
+        }
+        // `texte`: what the GM reads (a closed "Advanced" part is not in it); `contenu`: everything, folded parts included.
+        return { id: app?.id ?? null, titre: app?.title ?? null, modifier: !!app?.element?.querySelector('[data-action="edit"]'),
+          texte: app?.element?.innerText ?? null, contenu: app?.element?.textContent ?? null,
+          assessed: app?.assessed ?? null, boutonsFiche: app?.element?.querySelectorAll("[data-action=\"sheet\"][data-item]").length ?? 0, fiche };
+      },
+      /** The first actor of the world with an item of this verdict status (`engine`…): `{ uuid, name, item: { id, name, handled } }`, or null. */
+      verdictCherche: ({ status="engine", type="npc" }={}) => {
+        for ( const actor of game.actors ) {
+          if ( type && (actor.type !== type) ) continue;
+          for ( const item of actor.items ) {
+            const verdict = engine.verdictOf(item);
+            if ( verdict?.status === status ) return { uuid: actor.uuid, name: actor.name, item: { id: item.id, name: item.name, handled: verdict.handled ?? [] } };
+          }
+        }
+        return null;
       },
       // --- Reading texts (Homebrew ++ lot 4) ---------------------------------------------------------------------------------------
       /** The draft of an item's text (uuid), read now: `{ draft, status, source }`, or null with an engine that cannot read. */
@@ -254,28 +287,42 @@ Hooks.once("ready", () => {
   });
 });
 
-// En-tête de la fiche d'un item de l'atelier (dans le compendium ou posé sur une fiche) : rouvrir son automatisation.
+// Header of an item sheet: the Homebrew window of the item — what DAS does with it; for a creation of the workshop, its first
+// action edits the automation (one entry, not two).
 // Hook du cœur V14 `getHeaderControls<Classe>` (client/applications/api/application.mjs:762), fiche d'item de dnd5e 6 :
 // `ItemSheet5e` (module/applications/item/item-sheet.mjs:21).
 Hooks.on("getHeaderControlsItemSheet5e", (app, controls) => {
   if ( !game.user.isGM ) return;
-  // What DAS reads for this item, whatever it is (engine with `api.content.verdict`).
-  if ( engine.verdictSupported() ) controls.push({ icon: "fa-solid fa-magnifying-glass", label: loc("Verdict.Bouton"), action: "dhbVerdict",
-    onClick: () => VerdictWindow.open(app.document) });
-  const identifier = creationIdOf(app.document);
-  if ( !identifier ) return;
-  controls.push({ icon: "fa-solid fa-flask", label: loc("Fiche.Automatisation"), action: "dhbAutomation",
+  if ( engine.verdictSupported() ) {
+    // Greyed when DAS already automates the item; the core rebuilds the entries at each opening of the menu, so this follows
+    // every change (a pack, a creation saved, a world override) without reopening the sheet.
+    const done = entryDone(engine.verdictOf(app.document), { creation: !!reader.creationIdOf(app.document) });
+    controls.push({ icon: `fa-solid fa-flask ${DAS_ENTRY}${done ? ` ${DAS_ENTRY_DONE}` : ""}`, label: loc(done ? "Verdict.BoutonFait" : "Verdict.Bouton"),
+      action: "dhbVerdict", onClick: () => VerdictWindow.open(app.document) });
+    return;
+  }
+  // An older DAS · Core without the item view: a creation still reopens its automation.
+  const identifier = reader.creationIdOf(app.document);
+  if ( identifier ) controls.push({ icon: `fa-solid fa-flask ${DAS_ENTRY}`, label: loc("Fiche.Automatisation"), action: "dhbAutomation",
     onClick: () => Creator.open(identifier) });
 });
 
-// Header of an actor sheet: the verdict on each of its items. dnd5e 6 `BaseActorSheet`
+// Header of an actor sheet: the Homebrew window of its items. dnd5e 6 `BaseActorSheet`
 // (module/applications/actor/api/base-actor-sheet.mjs:55), parent of the character, NPC and vehicle sheets — the core calls the
 // hook for every class of the chain (client/applications/api/application.mjs, `#callHooks`).
 Hooks.on("getHeaderControlsBaseActorSheet", (app, controls) => {
   if ( !game.user.isGM || !engine.verdictSupported() ) return;
-  controls.push({ icon: "fa-solid fa-magnifying-glass", label: loc("Verdict.BoutonActeur"), action: "dhbVerdict",
+  const done = actorEntryDone(Array.from(app.document.items ?? []).map(item => ({ verdict: engine.verdictOf(item), creation: !!reader.creationIdOf(item) })));
+  controls.push({ icon: `fa-solid fa-flask ${DAS_ENTRY}${done ? ` ${DAS_ENTRY_DONE}` : ""}`, label: loc(done ? "Verdict.BoutonActeurFait" : "Verdict.BoutonActeur"),
+    action: "dhbVerdict",
     onClick: () => VerdictWindow.open(app.document) });
 });
+
+// The DAS entries at the bottom of every header menu. The core calls `getHeaderControls<Class>` from the sheet's own class up to
+// `ApplicationV2`, the last of the chain (`#callHooks`), so this runs after the hooks of the sheet classes; registered at `ready`,
+// it also runs after the `ApplicationV2` hooks other modules register while loading (DAS · Loot adds its shop entries on
+// `ActorSheetV2`, after ours on `BaseActorSheet`).
+Hooks.once("ready", () => Hooks.on("getHeaderControlsApplicationV2", (app, controls) => dasEntriesLast(controls)));
 
 // Bouton « Créer » dans le répertoire des items (`.header-actions`, templates/sidebar/directory/header.hbs:4).
 Hooks.on("renderItemDirectory", (app, html) => {
