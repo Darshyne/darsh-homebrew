@@ -538,5 +538,8 @@
   "DHB.Creature.Gestion.Fiche": "Ouvrir la fiche",
   "DHB.Creature.Gestion.Relire": "Relire le bloc de stats",
   "DHB.Creature.Gere.multiattack": "Attaques multiples",
-  "DHB.Creature.Gere.legendaryResistance": "Résistance légendaire"
+  "DHB.Creature.Gere.legendaryResistance": "Résistance légendaire",
+  "DHB.Creature.SortsTrouves": "Sorts trouvés dans vos compendiums, lancés depuis cette capacité : {spells}.",
+  "DHB.Creature.SortsAbsents": "Absents de vos compendiums, laissés en texte : {spells}.",
+  "DHB.Creature.Nature.spellcasting": "une incantation qui lance ses sorts"
 }

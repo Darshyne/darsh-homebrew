@@ -35,7 +35,7 @@ import { parseDice, descriptionOf } from "./import.mjs";
 import { suggestIdentifier, isIdentifier } from "./creations.mjs";
 
 /** How an entry becomes an item. */
-export const FEATURE_KINDS = Object.freeze(["weapon", "spellAttack", "save", "utility", "passive"]);
+export const FEATURE_KINDS = Object.freeze(["weapon", "spellAttack", "save", "spellcasting", "utility", "passive"]);
 
 /** Notes the review screen shows on a feature card. */
 export const FEATURE_NOTES = Object.freeze(["toHitGap", "damageGap", "conditional", "identifierRenamed", "notEnglish", "statusFromText"]);
@@ -108,6 +108,9 @@ export function featureFrom(entry, { scores={}, pb=2, identifier, renamed=false,
   const status = statusOf(text);
   const save = entry.save ? { ability: entry.save.ability, dc: entry.save.dc ?? null } : null;
 
+  // Spellcasting: its spell lists, found by name in the installed compendiums when the creature is built (runtime).
+  const spellcasting = /^(?:Innate )?Spellcasting\b|^Incantation\b/i.test(entry.name) ? spellcastingOf(text) : null;
+  if ( spellcasting ) return { ...base, kind: "spellcasting", spellcasting };
   if ( entry.attack && !entry.attack.spell ) {
     const strMod = scores.str ? mod(scores.str) : 0;
     const dexMod = scores.dex ? mod(scores.dex) : 0;
@@ -240,7 +243,7 @@ function usesOf(usage) {
  * @param {Record<string, string>} [context.flags]   flags to set on the item (the workshop's own)
  * @returns {object}
  */
-export function featureItemFrom(feature, { randomId, statusName=s => s, img="", flags={} }) {
+export function featureItemFrom(feature, { randomId, statusName=s => s, img="", flags={}, spells={} }) {
   const description = descriptionOf(feature.text);
   const system = { description: { value: description, chat: "" }, identifier: feature.identifier };
   const effects = [];
@@ -292,7 +295,11 @@ export function featureItemFrom(feature, { randomId, statusName=s => s, img="", 
   }
   else {
     system.type = { value: "monster", subtype: "" };
-    if ( feature.kind === "spellAttack" ) {
+    if ( feature.kind === "spellcasting" ) {
+      const { activities: casts } = castActivitiesOf(feature.spellcasting, spells, { randomId, activation });
+      casts.forEach((a, i) => { activities[a._id] = { ...a, sort: i * 100000 }; });
+    }
+    else if ( feature.kind === "spellAttack" ) {
       const a = feature.attack;
       const act = activity("attack", { attack: { ability: "", bonus: "", flat: false, critical: { threshold: null }, type: { value: a.kind, classification: "spell" } },
         damage: { critical: { bonus: "" }, includeBase: false, parts: (feature.damage ?? []).map(damagePart) },
@@ -340,6 +347,7 @@ export function actorDataFrom(fields, { biography="", img="", flags={} }={}) {
   if ( fields.languages?.telepathy ) languages.communication.telepathy = { value: Number(fields.languages.telepathy), units: "ft" };
   const trait = d => ({ value: [...(d?.value ?? [])], custom: d?.custom ?? "", bypasses: [...(d?.bypasses ?? [])] });
   const hp = Math.max(1, Number(fields.hp?.value) || 1);
+  const caster = (fields.features ?? []).find(f => f.include && (f.kind === "spellcasting") && f.spellcasting?.ability);
   return {
     name: String(fields.name ?? "").trim(), type: "npc", img,
     system: {
@@ -349,6 +357,7 @@ export function actorDataFrom(fields, { biography="", img="", flags={} }={}) {
         ac: natural ? { calc: "natural", flat: Number(fields.ac?.value) || 10 } : { calc: "flat", flat: Number(fields.ac?.value) || 10 },
         hp: { value: hp, max: hp, formula: fields.hp?.formula ?? "" },
         init: { bonus: fields.initiative ?? "" },
+        ...(caster ? { spellcasting: caster.spellcasting.ability } : {}),
         movement, senses
       },
       details: {
@@ -445,4 +454,68 @@ export function markedStatBlock(reading) {
     else out.push({ text: text[i], mark: marks[i] });
   }
   return out;
+}
+
+/**
+ * A Spellcasting entry, read: the ability, the DC, whether Material components are required, and the spell lists with how often
+ * each spell is cast. 2024 ("At Will: Command (level 2 version), Detect Magic" / "1/Day each: …") and 2014 ("Cantrips (at will):
+ * fire bolt, light" / "1st level (4 slots): magic missile"; "3/day each: …").
+ * @returns {{ability: string|null, dc: number|null, noMaterial: boolean, lists: Array<{kind: "atWill"|"perDay"|"slots", count: number|null,
+ *   level: number|null, spells: Array<{name: string, level: number|null}>}>}|null}  null when the text holds no spell list.
+ */
+export function spellcastingOf(text) {
+  const s = String(text ?? "");
+  const ABILITY = { strength: "str", dexterity: "dex", constitution: "con", intelligence: "int", wisdom: "wis", charisma: "cha",
+    force: "str", dextérité: "dex", sagesse: "wis", charisme: "cha" };
+  const ability = ABILITY[(/\busing (\w+) as the spellcasting ability|\bspellcasting ability is (\w+)|\bcaractéristique d'incantation (?:est (?:la |le )?)?(\w+)/i.exec(s) ?? [])
+    .slice(1).find(Boolean)?.toLowerCase()] ?? null;
+  const dc = Number(/\bspell save DC (\d+)|\bDD (?:de sauvegarde (?:des|contre ses) sorts )?(\d+)/i.exec(s)?.slice(1).find(Boolean)) || null;
+  const noMaterial = /\b(?:requiring|requires) no Material components\b|\bsans composantes? matérielles?\b/i.test(s);
+  const lists = [];
+  const HEAD = String.raw`(At will|À volonté|Cantrips \(at will\)|Sorts mineurs \(à volonté\)|(\d+)\s*\/\s*(?:Day|jour)(?:\s+(?:each|chacun|chacune))?|(\d)(?:st|nd|rd|th|er|e) level \((\d+) slots?\)|Niveau (\d) \((\d+) emplacements?\))\s*:\s*`;
+  const re = new RegExp(HEAD, "gi");
+  const marks = [...s.matchAll(re)];
+  marks.forEach((m, i) => {
+    const end = marks[i + 1]?.index ?? s.length;
+    const body = s.slice(m.index + m[0].length, end).replace(/\.\s.*$/s, "");
+    const kind = m[2] ? "perDay" : ((m[3] || m[5]) ? "slots" : "atWill");
+    const spells = body.split(/,(?![^(]*\))/).map(x => x.trim()).filter(Boolean).map(x => {
+      const level = Number(/\(level (\d) version\)|\(version de niveau (\d)\)/i.exec(x)?.slice(1).find(Boolean)) || null;
+      const name = x.replace(/\([^)]*\)/g, "").replace(/[*.;]+$/, "").trim();
+      return { name, level };
+    }).filter(x => x.name && (x.name.length < 40));
+    if ( spells.length ) lists.push({ kind, count: m[2] ? Number(m[2]) : (m[4] ? Number(m[4]) : (m[6] ? Number(m[7]) : null)),
+      level: Number(m[3] ?? m[5]) || null, spells });
+  });
+  return lists.length ? { ability, dc, noMaterial, lists } : null;
+}
+
+/** Normalized key of a spell name, to find it in a compendium index ("Fire Bolt", "fire bolt", "Fire-Bolt" are one). */
+export const spellKey = name => String(name ?? "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
+
+/**
+ * The cast activities of a Spellcasting feature, for the spells found (`found`: spell key → uuid), as dnd5e's own SRD creatures
+ * have them: one `cast` activity per spell, its version level, per-day uses on the activity; `spell.properties` lists the
+ * components REMOVED from the cast spell (dnd5e 6.0.3 documents/activity/cast.mjs:171-174, data/activity/cast-data.mjs:31). Slot lists are not cast activities:
+ * their spells go on the creature as spells (`spellItems`).
+ * @returns {{activities: object[], missing: string[]}}
+ */
+export function castActivitiesOf(spellcasting, found, { randomId, activation }) {
+  const activities = [];
+  const missing = [];
+  for ( const list of spellcasting?.lists ?? [] ) {
+    if ( list.kind === "slots" ) continue;
+    for ( const spell of list.spells ) {
+      const uuid = found[spellKey(spell.name)];
+      if ( !uuid ) { missing.push(spell.name); continue; }
+      const id = randomId();
+      const perDay = list.kind === "perDay";
+      activities.push({ _id: id, type: "cast", name: "", activation: { ...activation, override: false },
+        consumption: { targets: perDay ? [{ type: "activityUses", value: "1", scaling: {} }] : [], scaling: { allowed: false, max: "" }, spellSlot: true },
+        uses: perDay ? { spent: 0, max: String(list.count ?? 1), recovery: [{ period: "day", type: "recoverAll" }] } : { spent: 0, max: "", recovery: [] },
+        spell: { uuid, level: spell.level, properties: spellcasting.noMaterial ? ["material"] : [], spellbook: true, ability: "",
+          challenge: { attack: null, save: null, override: false } } });
+    }
+  }
+  return { activities, missing };
 }

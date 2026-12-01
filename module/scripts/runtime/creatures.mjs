@@ -8,7 +8,7 @@
  */
 import { MODULE_ID, loc, log } from "../shared.mjs";
 import { creatureFieldsFrom, featureItemFrom, actorDataFrom, biographyOf, featureVerdict, plainActivities, plainEffects,
-  markedStatBlock } from "../core/creature.mjs";
+  markedStatBlock, spellKey } from "../core/creature.mjs";
 import { withCreature, withoutCreature, featureUuid, creatureOfUuid, normalizeCreatures } from "../core/creatures.mjs";
 import { draftFrom, recipesOf } from "../core/draft.mjs";
 import { isIdentifier, withCreation } from "../core/creations.mjs";
@@ -27,9 +27,44 @@ function statusName(status) {
 /** The icon of a condition, for its effect. */
 const statusIcon = status => CONFIG.statusEffects?.find(s => s.id === status)?.img ?? "";
 
+/**
+ * Spells found BY NAME in the installed compendiums, through their indexes (no document loaded): official modules first (a
+ * protected package: Foundry's premium content), then the dnd5e system (its 2024 spells before its 2014 ones), then the world's
+ * compendiums, then the other modules. A translated compendium is matched on its original English name too (Babele keeps it in
+ * the index as `originalName`).
+ * @param {string[]} names
+ * @returns {Record<string, string>}  spell key (core/creature.mjs `spellKey`) -> uuid
+ */
+export function findSpells(names) {
+  const wanted = new Set(names.map(spellKey));
+  if ( !wanted.size ) return {};
+  const rank = pack => {
+    const pkg = (pack.metadata.packageType === "module") ? game.modules.get(pack.metadata.packageName) : null;
+    if ( pkg?.protected ) return 0;
+    if ( pack.metadata.packageType === "system" ) return /24$/.test(pack.metadata.name) ? 1 : 2;
+    if ( pack.metadata.packageType === "world" ) return 3;
+    return 4;
+  };
+  const packs = game.packs.filter(p => p.documentName === "Item").sort((a, b) => rank(a) - rank(b));
+  const found = {};
+  for ( const pack of packs ) {
+    for ( const entry of pack.index ) {
+      if ( entry.type && (entry.type !== "spell") ) continue;
+      for ( const name of [entry.name, entry.originalName, entry.flags?.babele?.originalName] ) {
+        const key = spellKey(name);
+        if ( key && wanted.has(key) && !found[key] ) found[key] = entry.uuid ?? `Compendium.${pack.collection}.Item.${entry._id}`;
+      }
+    }
+  }
+  return found;
+}
+
+/** The spell names a creature's features ask for. */
+const spellNamesOf = features => features.flatMap(f => (f.spellcasting?.lists ?? []).flatMap(l => l.spells.map(x => x.name)));
+
 /** A feature's item data, for a preview (ids are throwaway) or for creation. */
-export function featureData(feature, { randomId=() => foundry.utils.randomID(), creature=null }={}) {
-  const data = featureItemFrom(feature, { randomId, statusName, flags: creature ? { [MODULE_ID]: { feature: creature } } : {} });
+export function featureData(feature, { randomId=() => foundry.utils.randomID(), creature=null, spells={} }={}) {
+  const data = featureItemFrom(feature, { randomId, statusName, spells, flags: creature ? { [MODULE_ID]: { feature: creature } } : {} });
   for ( const e of data.effects ) e.img ||= statusIcon(e.statuses[0]);
   data.img = Item.implementation.getDefaultArtwork?.({ type: data.type })?.img ?? "";
   if ( data.type === "weapon" ) data.img = "icons/skills/melee/strike-slashes-red.webp";
@@ -41,15 +76,22 @@ export function featureData(feature, { randomId=() => foundry.utils.randomID(), 
  * entry, so that what the layer plays is "read in play" and never proposed again.
  * @returns {{verdict: object, draft: object|null, reads: object|null}}
  */
-export function cardOf(feature) {
-  const data = featureData(feature);
+export function cardOf(feature, spells={}) {
+  const data = featureData(feature, { spells });
   const activities = plainActivities(data);
   const effects = plainEffects(data);
   const html = data.system.description.value;
   const reads = engine.readsText({ html, identifier: feature.identifier, name: feature.name, activities, effects });
   const reading = engine.readText({ html, activities, effects, entry: reads?.entry ?? null });
   const draft = reading ? draftFrom(reading, { catalogue: engine.recipes()?.list ?? {} }) : null;
-  return { verdict: featureVerdict(feature, reads, draft), draft, reads };
+  const verdict = featureVerdict(feature, reads, draft);
+  // Spellcasting: the spells found and not found; a spell brings its own rules, DAS · Core plays what they say.
+  if ( feature.kind === "spellcasting" ) {
+    const names = spellNamesOf([feature]);
+    verdict.spells = { found: names.filter(n => spells[spellKey(n)]), missing: names.filter(n => !spells[spellKey(n)]) };
+    if ( verdict.spells.found.length && (verdict.status === "dnd5e") ) verdict.status = "engine";
+  }
+  return { verdict, draft, reads };
 }
 
 /**
@@ -62,7 +104,8 @@ export function readCreatureText(text, { language=null }={}) {
   const reading = engine.readStatBlock(String(text ?? ""), { language: language ?? game.i18n.lang });
   if ( !reading ) return null;
   const { fields, marks, notes } = creatureFieldsFrom(reading);
-  return { reading, fields, marks, notes, pieces: markedStatBlock(reading), cards: fields.features.map(cardOf) };
+  const spells = findSpells(spellNamesOf(fields.features));
+  return { reading, fields, marks, notes, spells, pieces: markedStatBlock(reading), cards: fields.features.map(f => cardOf(f, spells)) };
 }
 
 /** What stops a creature from being created under this identifier (empty: nothing). `DHB.<key>` keys and their data. */
@@ -93,16 +136,32 @@ export function creatureProblems(fields, { override=false }={}) {
  * @param {string} [args.img]
  * @returns {Promise<{actor: Actor, saved: string[], refused: Array<{identifier: string, problems: string[]}>}>}
  */
-export async function createCreature({ reading, fields, drafts=[], override=false, img="" }) {
+export async function createCreature({ reading, fields, drafts=[], override=false, img="", spells=null }) {
   const problems = creatureProblems(fields, { override });
   if ( problems.length ) throw new Error(problems.map(([k]) => k).join(", "));
   const pack = await ensureCreaturesPack();
   if ( !pack ) throw new Error("creature compendium missing");
   const identifier = fields.identifier;
   const kept = fields.features.map((f, i) => ({ f, i })).filter(({ f }) => f.include);
-  const items = kept.map(({ f }) => featureData(f, { creature: identifier }));
+  const found = spells ?? findSpells(spellNamesOf(fields.features));
+  const items = kept.map(({ f }) => featureData(f, { creature: identifier, spells: found }));
   const data = actorDataFrom(fields, { biography: biographyOf(reading?.text ?? ""), img, flags: { [MODULE_ID]: { creature: identifier } } });
   data.items = items.map(item => ({ ...item, _id: foundry.utils.randomID() }));
+  // Spells cast with slots (a 2014 caster): the spells themselves on the creature, prepared, and its slots.
+  for ( const { f } of kept.filter(({ f }) => f.kind === "spellcasting") ) {
+    for ( const list of f.spellcasting.lists.filter(l => l.kind === "slots") ) {
+      if ( list.level && list.count ) foundry.utils.setProperty(data, `system.spells.spell${list.level}`, { value: list.count, override: list.count });
+      for ( const spell of list.spells ) {
+        const doc = found[spellKey(spell.name)] ? await fromUuid(found[spellKey(spell.name)]) : null;
+        if ( !doc ) continue;
+        const copy = doc.toObject();
+        delete copy._id; delete copy.folder; delete copy._stats;
+        foundry.utils.setProperty(copy, "system.method", "spell");
+        foundry.utils.setProperty(copy, "system.prepared", 1);
+        data.items.push({ ...copy, _id: foundry.utils.randomID() });
+      }
+    }
+  }
   // A creature made again under the same identifier (forced): the old actor goes first, with its record and automations.
   if ( readCreatures().entries[identifier] ) await removeCreature(identifier, { deleteActor: true });
   const actor = await createActor(pack, data);

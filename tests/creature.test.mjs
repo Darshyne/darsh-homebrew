@@ -4,7 +4,7 @@ import { pathToFileURL } from "node:url";
 import { resolve } from "node:path";
 import { CORE } from "./das-core.mjs";
 import { creatureFieldsFrom, featureItemFrom, actorDataFrom, featureIdentifiers, featureVerdict, plainActivities, plainEffects,
-  withCreatureIdentifier } from "../module/scripts/core/creature.mjs";
+  withCreatureIdentifier, spellcastingOf, spellKey, castActivitiesOf } from "../module/scripts/core/creature.mjs";
 import { normalizeCreatures, withCreature, withoutCreature, creatureOfFeature, featureUuid } from "../module/scripts/core/creatures.mjs";
 import { normalizeStore, withCreation, compileTable } from "../module/scripts/core/creations.mjs";
 import { draftFrom } from "../module/scripts/core/draft.mjs";
@@ -240,5 +240,41 @@ describe.skipIf(!hasReader)("a French creature", () => {
     expect(v("Morsure")).toBe("dnd5e");
     expect(v("Souffle de cendres")).toBe("dnd5e");
     expect(v("Corps ardent")).toBe("notRead");
+  });
+});
+
+describe("spellcasting: the spell lists, cast as dnd5e's SRD creatures do", () => {
+  const MAGE_2014 = "The mage is a 9th-level spellcaster. Its spellcasting ability is Intelligence (spell save DC 14, +6 to hit with spell attacks). "
+    + "The mage has the following wizard spells prepared:\nCantrips (at will): fire bolt, light, mage hand\n1st level (4 slots): detect magic, magic missile, shield\n"
+    + "2nd level (3 slots): misty step, suggestion";
+  it("2024: at will and per day, with the version level, no Material components", () => {
+    const text = "The dragon casts one of the following spells, requiring no Material components and using Charisma as the spellcasting ability "
+      + "(spell save DC 20, +12 to hit with spell attacks): At Will: Command (level 2 version), Detect Magic, Scorching Ray 1/Day: Fireball (level 6 version)";
+    const s = spellcastingOf(text);
+    expect(s).toMatchObject({ ability: "cha", dc: 20, noMaterial: true });
+    expect(s.lists).toEqual([
+      { kind: "atWill", count: null, level: null, spells: [{ name: "Command", level: 2 }, { name: "Detect Magic", level: null }, { name: "Scorching Ray", level: null }] },
+      { kind: "perDay", count: 1, level: null, spells: [{ name: "Fireball", level: 6 }] }]);
+    const found = { [spellKey("Command")]: "Compendium.x.spells.Item.AAAAAAAAAAAAAAAA", [spellKey("fireball")]: "Compendium.x.spells.Item.BBBBBBBBBBBBBBBB" };
+    let n = 0;
+    const { activities, missing } = castActivitiesOf(s, found, { randomId: () => `c${String(++n).padStart(15, "0")}`, activation: { type: "action", value: null, condition: "" } });
+    expect(missing).toEqual(["Detect Magic", "Scorching Ray"]);
+    expect(activities.map(a => [a.type, a.spell.uuid.slice(-16), a.spell.level, a.uses.max])).toEqual([["cast", "AAAAAAAAAAAAAAAA", 2, ""], ["cast", "BBBBBBBBBBBBBBBB", 6, "1"]]);
+    expect(activities[0].spell.properties).toEqual(["material"]);
+    expect(activities[1].consumption.targets).toEqual([{ type: "activityUses", value: "1", scaling: {} }]);
+  });
+  it("2014: cantrips and slots", () => {
+    const s = spellcastingOf(MAGE_2014);
+    expect(s).toMatchObject({ ability: "int", dc: 14, noMaterial: false });
+    expect(s.lists.map(l => [l.kind, l.level, l.count, l.spells.length])).toEqual([["atWill", null, null, 3], ["slots", 1, 4, 3], ["slots", 2, 3, 2]]);
+  });
+  it.skipIf(!hasReader)("the dragon's Spellcasting feature gets cast activities, the actor its spellcasting ability", () => {
+    const f = fields("adult-red-dragon-2024");
+    const sc = f.features.find(x => x.name === "Spellcasting");
+    expect(sc.kind).toBe("spellcasting");
+    const item = featureItemFrom(sc, { randomId, spells: { [spellKey("Fireball")]: "Compendium.x.spells.Item.BBBBBBBBBBBBBBBB" } });
+    expect(Object.values(item.system.activities).map(a => a.type)).toEqual(["cast"]);
+    expect(actorDataFrom(f, {}).system.attributes.spellcasting).toBe("cha");
+    expect(spellcastingOf("No list here.")).toBeNull();
   });
 });

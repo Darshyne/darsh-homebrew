@@ -270,6 +270,8 @@ export class CreatureReview extends ApplicationV2 {
           ${escape(loc("Creature.EtatPropose", { status: labelOf(CONFIG.DND5E.conditionTypes?.[feature.status.status]) || feature.status.status }))}</label>` : ""}
         ${feature.status?.apply ? `<label class="dhb-check dhb-hint"><input type="checkbox" data-feature="${i}" data-ffield="status.apply" checked>
           ${escape(loc("Creature.EtatApplique", { status: labelOf(CONFIG.DND5E.conditionTypes?.[feature.status.status]) || feature.status.status }))}</label>` : ""}
+        ${verdict.spells?.found.length ? `<p class="dhb-engine"><i class="fa-solid fa-book"></i> ${escape(loc("Creature.SortsTrouves", { spells: verdict.spells.found.join(", ") }))}</p>` : ""}
+        ${verdict.spells?.missing.length ? `<p class="dhb-warn">${escape(loc("Creature.SortsAbsents", { spells: verdict.spells.missing.join(", ") }))}</p>` : ""}
         ${engineList}
         ${proposals ? `<div class="dhb-proposals"><p class="dhb-hint">${escape(loc("Creature.Propositions"))}</p>${proposals}</div>` : ""}
         ${gaps ? `<p class="dhb-hint">${escape(loc("Creature.RienNeFait"))}</p><ul class="dhb-gaps">${gaps}</ul>` : ""}
@@ -299,7 +301,7 @@ export class CreatureReview extends ApplicationV2 {
       const feature = s.fields.features[i];
       foundry.utils.setProperty(feature, el.dataset.ffield, (el.dataset.ffield === "identifier") ? String(value).trim() : value);
       // A change that changes the item: the card is asked again.
-      if ( ["status.apply"].includes(el.dataset.ffield) ) s.result.cards[i] = cardOf(feature);
+      if ( ["status.apply"].includes(el.dataset.ffield) ) s.result.cards[i] = cardOf(feature, s.result.spells);
       return this.render();
     }
     const path = el.dataset.field;
@@ -307,7 +309,7 @@ export class CreatureReview extends ApplicationV2 {
     if ( path === "identifier" ) { s.identifierTouched = true; s.fields = withCreatureIdentifier(s.fields, String(value).trim()); s.override = false; }
     else foundry.utils.setProperty(s.fields, path, value);
     if ( (path === "name") && !s.identifierTouched ) s.fields = withCreatureIdentifier(s.fields, suggestIdentifier(String(value)));
-    if ( ["name", "identifier"].includes(path) ) s.result.cards = s.fields.features.map(cardOf);
+    if ( ["name", "identifier"].includes(path) ) s.result.cards = s.fields.features.map(f => cardOf(f, s.result.spells));
     this.render();
   }
 
@@ -375,7 +377,7 @@ export class CreatureReview extends ApplicationV2 {
     target.disabled = true;
     let out;
     try {
-      out = await createCreature({ reading: s.result.reading, fields: s.fields, drafts: this.drafts(), override: s.override });
+      out = await createCreature({ reading: s.result.reading, fields: s.fields, drafts: this.drafts(), override: s.override, spells: s.result.spells });
     } catch(err) {
       target.disabled = false;
       return ui.notifications.error(err.message);

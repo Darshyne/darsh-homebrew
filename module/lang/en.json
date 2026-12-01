@@ -538,5 +538,8 @@
   "DHB.Creature.Gestion.Fiche": "Open the sheet",
   "DHB.Creature.Gestion.Relire": "Read the stat block again",
   "DHB.Creature.Gere.multiattack": "Multiattack",
-  "DHB.Creature.Gere.legendaryResistance": "Legendary Resistance"
+  "DHB.Creature.Gere.legendaryResistance": "Legendary Resistance",
+  "DHB.Creature.SortsTrouves": "Spells found in your compendiums, cast from this feature: {spells}.",
+  "DHB.Creature.SortsAbsents": "Not found in your compendiums, left as text: {spells}.",
+  "DHB.Creature.Nature.spellcasting": "a spellcasting feature that casts its spells"
 }
