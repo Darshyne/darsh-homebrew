@@ -12,6 +12,8 @@ export const STORE_SETTING = "creations";
 export const PACKS_SETTING = "packs";
 export const PACK_SETTING = "pack";
 export const INSTALLED_SETTING = "installed";
+/** The library window's choices (layout, order, grouping, filters), kept per user on the server. */
+export const LIBRARY_SETTING = "library";
 
 /** @param {Function} onChange  appelée sur chaque client quand une création ou un pack change */
 export function registerSettings(onChange) {
@@ -19,6 +21,7 @@ export function registerSettings(onChange) {
   game.settings.register(MODULE_ID, PACKS_SETTING, { scope: "world", config: false, type: Object, default: {}, onChange });
   game.settings.register(MODULE_ID, PACK_SETTING, { scope: "world", config: false, type: String, default: "" });
   game.settings.register(MODULE_ID, INSTALLED_SETTING, { scope: "world", config: false, type: Boolean, default: false });
+  game.settings.register(MODULE_ID, LIBRARY_SETTING, { scope: "user", config: false, type: Object, default: {} });
 }
 
 export function readStore() {

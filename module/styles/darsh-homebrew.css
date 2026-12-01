@@ -62,7 +62,7 @@
 .dhb-warn { color: var(--das-warn, var(--color-level-warning, #c90)); }
 .dhb-ok { color: var(--das-ok, var(--color-level-success, #393)); margin: 0; }
 
-.directory .header-actions .dhb-open { flex: 0 0 100%; }
+.directory .header-actions .dhb-library-open { flex: 0 0 100%; }
 
 /* Packs d'automatisation (apps/packs.mjs). */
 .dhb-pack header { gap: 0.4rem; }
@@ -134,3 +134,107 @@ span.dhb-mark-guess { color: var(--das-warn, var(--color-level-warning, #c90)); 
 .dhb-request-found { border-left: 4px solid var(--das-warn, var(--color-level-warning, #c90)); padding-left: 0.5rem; }
 .dhb-request-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 0.6rem; }
 .dhb-request-small, .dhb-request-discord { font-size: var(--font-size-12, 0.8rem); cursor: pointer; text-decoration: underline; }
+
+/* The library (apps/library.mjs): laid out like dnd5e's compendium browser — a sidebar of search and filters, the results in
+   dnd5e's own bricks (`card`, `items-list`, `gold-icon`, `name-stacked`), a footer. Colours and fonts only through the suite's
+   `--das-*` tokens and dnd5e's variables, so the light, dark and BG3 themes follow. */
+.dhb-library .window-content { padding: 0; overflow: hidden; }
+.dhb-library-body { display: grid; grid-template-columns: 230px 1fr; grid-template-rows: minmax(0, 1fr) auto; grid-template-areas: "sidebar results" "footer footer";
+  height: 100%; min-height: 0; }
+.dhb-library :is(button, .dhb-lib-act) { text-transform: none; letter-spacing: normal; }
+.dhb-library [hidden] { display: none !important; }
+
+.dhb-lib-sidebar { grid-area: sidebar; overflow-y: auto; display: flex; flex-direction: column; gap: 12px; padding: 10px 10px 10px 12px;
+  border-right: 1px solid var(--das-line); font-family: var(--dnd5e-font-roboto-condensed, var(--das-font)); scrollbar-gutter: stable; }
+.dhb-lib-searchbox { position: relative; display: flex; align-items: center; }
+.dhb-lib-searchbox > i { position: absolute; left: 8px; opacity: 0.6; pointer-events: none; }
+.dhb-lib-search { width: 100%; padding-left: 28px !important; padding-right: 26px !important; height: 30px; }
+.dhb-lib-clear { position: absolute; right: 2px; width: 24px; height: 24px; min-height: 0; padding: 0; border: none; background: none; box-shadow: none; }
+.dhb-lib-view { display: flex; justify-content: flex-end; }
+.dhb-lib-layouts { display: flex; gap: 2px; padding: 2px; border-radius: 6px; background: var(--das-accent-soft); }
+.dhb-lib-layout { width: 34px; height: 26px; min-height: 0; padding: 0; border: none; background: none; box-shadow: none; opacity: 0.6; }
+.dhb-lib-layout.active { opacity: 1; background: var(--das-surface); box-shadow: 0 0 3px var(--das-shadow); }
+.dhb-lib-order { display: flex; flex-direction: column; gap: 6px; }
+.dhb-lib-order label { display: grid; grid-template-columns: 4.5rem 1fr auto; align-items: center; gap: 4px; font-size: var(--font-size-13); }
+.dhb-lib-order label > span { opacity: 0.8; text-transform: uppercase; font-size: var(--font-size-11); }
+.dhb-lib-order label:last-child { grid-template-columns: 4.5rem 1fr; }
+.dhb-lib-dir { width: 28px; height: 26px; min-height: 0; padding: 0; }
+.dhb-lib-filters { border: none; border-top: 1px solid var(--das-line); margin: 0; padding: 6px 0 0; display: flex; flex-direction: column; gap: 2px; }
+.dhb-lib-filters legend { padding: 0 4px 0 0; font-family: var(--das-font-heading); font-weight: bold; font-size: var(--font-size-13); }
+.dhb-lib-filter { display: flex; align-items: center; gap: 6px; padding: 2px 4px; border-radius: 4px; cursor: var(--cursor-pointer, pointer); font-size: var(--font-size-13); }
+.dhb-lib-filter:hover { background: var(--das-hover); }
+.dhb-lib-filter input { margin: 0; flex: none; }
+.dhb-lib-filter > i { width: 1.1em; text-align: center; opacity: 0.75; }
+.dhb-lib-filter > span:not(.dhb-lib-n) { flex: 1; }
+.dhb-lib-n { min-width: 1.6em; padding: 0 5px; border-radius: 8px; text-align: center; font-size: var(--font-size-11); background: var(--das-accent-soft); }
+.dhb-lib-reset { margin-top: auto; height: 28px; min-height: 0; font-size: var(--font-size-12); }
+
+.dhb-lib-results { grid-area: results; overflow-y: auto; min-height: 0; padding: 8px 10px 16px; display: flex; flex-direction: column; gap: 12px; scrollbar-gutter: stable; }
+.dhb-lib-group.card { flex: none; overflow: hidden; }
+.dhb-lib-group.card > .header { display: flex; align-items: baseline; gap: 8px; flex-wrap: wrap; padding-right: 8px; }
+.dhb-lib-group.card > .header h3 { flex: 1; }
+.dhb-lib-group h3 i { margin-right: 4px; opacity: 0.85; }
+.dhb-lib-gcount { font-weight: normal; opacity: 0.8; }
+.dhb-lib-packline { font-size: var(--font-size-12); font-weight: normal; font-family: var(--dnd5e-font-roboto-condensed, var(--das-font)); }
+.dhb-lib-packnote { margin: 8px 10px; font-size: var(--font-size-12); opacity: 0.85; }
+.dhb-lib-link { display: inline; width: auto; height: auto; min-height: 0; padding: 0; border: none; background: none; box-shadow: none; text-decoration: underline; font-size: inherit; }
+
+/* Grid of cards. */
+.dhb-lib-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(215px, 1fr)); gap: 10px; padding: 10px; }
+.dhb-lib-card { position: relative; display: flex; flex-direction: column; gap: 6px; padding: 8px 8px 6px; border-radius: 6px;
+  background: var(--das-surface-2); border: 1px solid var(--das-line); border-left: 4px solid var(--das-line);
+  transition: box-shadow 150ms ease, transform 150ms ease; min-width: 0; }
+.dhb-lib-card:hover { box-shadow: 0 0 8px var(--das-shadow); transform: translateY(-1px); }
+.dhb-lib-card-head { display: flex; align-items: center; gap: 8px; cursor: var(--cursor-pointer, pointer); min-width: 0; }
+.dhb-lib-card .dhb-lib-img { --gold-icon-size: 48px; }
+.dhb-lib-card .name-stacked { min-width: 0; }
+.dhb-lib-card .name-stacked .title { overflow: hidden; text-overflow: ellipsis; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; line-height: 1.2; }
+.dhb-lib-card-head:hover .title { text-shadow: 0 0 8px var(--color-shadow-primary, var(--das-accent)); }
+.dhb-lib-card .name-stacked .subtitle { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.dhb-lib-card-tags { display: flex; flex-wrap: wrap; gap: 4px; align-items: center; font-size: var(--font-size-11); }
+.dhb-lib-origin { padding: 1px 6px; border-radius: 8px; background: var(--das-accent-soft); max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.dhb-lib-card-foot { display: flex; justify-content: space-between; align-items: center; gap: 6px; font-size: var(--font-size-11); color: var(--das-muted); }
+.dhb-lib-numbers { display: flex; gap: 8px; flex-wrap: wrap; }
+.dhb-lib-numbers i { margin-right: 2px; }
+.dhb-lib-actions { display: flex; gap: 2px; justify-content: flex-end; border-top: 1px solid var(--das-line); padding-top: 4px; }
+.dhb-lib-act { flex: none; width: 26px; height: 24px; min-height: 0; padding: 0; border: none; background: none; box-shadow: none; opacity: 0.7; font-size: var(--font-size-12); }
+.dhb-lib-act:hover { opacity: 1; background: var(--das-hover); }
+.dhb-lib-act[data-action="remove"]:hover { color: var(--das-ko); }
+
+/* State: a pill, and the card's left edge. */
+.dhb-lib-state { display: inline-flex; align-items: center; gap: 3px; padding: 1px 6px; border-radius: 8px; font-size: var(--font-size-11); white-space: nowrap;
+  border: 1px solid currentColor; }
+.dhb-state-valid { --dhb-state: var(--das-ok); }
+.dhb-state-empty, .dhb-state-inactive { --dhb-state: var(--das-muted); }
+.dhb-state-partial, .dhb-state-textChanged, .dhb-state-unknown { --dhb-state: var(--das-warn); }
+.dhb-state-error, .dhb-state-orphan { --dhb-state: var(--das-ko); }
+.dhb-lib-state { color: var(--dhb-state); }
+.dhb-lib-card { border-left-color: var(--dhb-state); }
+.dhb-lib-card.dhb-state-orphan .dhb-lib-img, .dhb-lib-card.dhb-state-inactive .dhb-lib-img { filter: grayscale(1); opacity: 0.6; }
+
+/* Compact list: dnd5e's items-list, with the library's columns. */
+.dhb-library .items-list { flex: none; }
+.dhb-library .items-section .dhb-col-origin { width: 150px; justify-content: flex-start; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.dhb-library .items-section .dhb-col-state { width: 120px; }
+.dhb-library .items-section .dhb-col-auto { width: 110px; font-size: var(--font-size-11); justify-content: flex-start; }
+.dhb-library .items-section .dhb-col-date { width: 80px; font-size: var(--font-size-11); }
+.dhb-library .items-section .dhb-col-controls { width: 140px; justify-content: flex-end; border: none; padding: 0 4px 0 0; }
+.dhb-library .items-section .items-header h3.item-name { gap: 6px; }
+.dhb-library .dhb-lib-row { border-left: 4px solid var(--dhb-state); }
+.dhb-library .dhb-lib-row:nth-child(even) { background: var(--das-accent-soft); }
+.dhb-library .dhb-lib-row .gold-icon { --gold-icon-size: 32px; }
+@container (max-width: 640px) {
+  .dhb-library .items-section .dhb-col-date, .dhb-library .items-section .dhb-col-auto { display: none; }
+}
+
+.dhb-lib-empty { margin: auto; text-align: center; max-width: 30rem; display: flex; flex-direction: column; align-items: center; gap: 8px; }
+.dhb-lib-empty > i { font-size: 3rem; opacity: 0.4; }
+.dhb-lib-empty h3 { border: none; margin: 0; font-family: var(--das-font-heading); }
+.dhb-lib-empty-actions { display: flex; gap: 8px; }
+.dhb-lib-none { margin: 2rem auto; opacity: 0.8; }
+
+.dhb-lib-footer { grid-area: footer; display: flex; align-items: center; gap: 8px; padding: 6px 12px; border-top: 1px solid var(--das-line);
+  font-family: var(--dnd5e-font-roboto-condensed, var(--das-font)); }
+.dhb-lib-count { flex: 1; font-size: var(--font-size-13); }
+.dhb-lib-buttons { display: flex; gap: 6px; }
+.dhb-lib-buttons button { width: auto; flex: none; height: 30px; min-height: 0; padding: 0 10px; }

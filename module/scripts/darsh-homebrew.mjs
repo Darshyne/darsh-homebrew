@@ -15,6 +15,8 @@ import { REQUEST_ACTIONS } from "./apps/request.mjs";
 import { requestFor } from "./runtime/request.mjs";
 import { setSearch } from "./adapter/github.mjs";
 import { PasteWindow } from "./apps/paste.mjs";
+import { LibraryWindow } from "./apps/library.mjs";
+import * as library from "./runtime/library.mjs";
 import * as reader from "./runtime/reader.mjs";
 import * as packs from "./runtime/packs.mjs";
 import * as engine from "./adapter/engine.mjs";
@@ -39,6 +41,9 @@ Hooks.once("setup", () => {
       tab: { end: true, kind: "workshop", icon: "fa-solid fa-flask" },
       menu: { name: "DHB.Reglages.Menu.Nom", label: "DHB.Reglages.Menu.Bouton", hint: "DHB.Reglages.Menu.Aide", icon: "fa-solid fa-flask" },
       tabs: [{ id: "workshop", icon: "fa-solid fa-flask", label: "DHB.Reglages.Onglet", keys: [], tools: [
+        // The workshop's home first: everything Homebrew holds, from which creating, pasting and the packs are one click away.
+        { id: "library", icon: "fa-solid fa-book-open", name: "DHB.Reglages.Bibliotheque.Nom", hint: "DHB.Reglages.Bibliotheque.Aide",
+          button: "DHB.Reglages.Bibliotheque.Bouton", open: () => LibraryWindow.open() },
         { id: "packs", icon: "fa-solid fa-box-open", name: "DHB.Reglages.Paquets.Nom", hint: "DHB.Reglages.Paquets.Aide",
           button: "DHB.Reglages.Paquets.Bouton", open: () => PacksManager.open() },
         { id: "creator", icon: "fa-solid fa-flask", name: "DHB.Reglages.Createur.Nom", hint: "DHB.Reglages.Createur.Aide",
@@ -61,6 +66,8 @@ Hooks.once("ready", () => {
   game.modules.get(MODULE_ID).api = Object.freeze({
     /** Ouvre le créateur ; avec un identifiant, rouvre cette création. */
     open: identifier => Creator.open(identifier ?? null),
+    /** Opens the library: everything Homebrew holds or manages in this world. */
+    library: () => LibraryWindow.open(),
     /** Ouvre la fenêtre des packs d'automatisation. */
     packs: () => PacksManager.open(),
     /** Opens the "paste a text" window (creation from a pasted text). */
@@ -218,7 +225,45 @@ Hooks.once("ready", () => {
       /** Le texte de toutes les fenêtres du créateur ouvertes. */
       fenetres: () => Array.from(foundry.applications.instances.values()).filter(a => a instanceof Creator)
         .map(a => ({ id: a.id, step: a.draft?.step, texte: a.element?.innerText })),
-      fermer: () => Promise.all(Array.from(foundry.applications.instances.values()).filter(a => (a instanceof Creator) || (a instanceof PacksManager) || (a instanceof VerdictWindow) || (a instanceof PasteWindow)).map(a => a.close())),
+      fermer: () => Promise.all(Array.from(foundry.applications.instances.values()).filter(a => (a instanceof Creator) || (a instanceof PacksManager)
+        || (a instanceof VerdictWindow) || (a instanceof PasteWindow) || (a instanceof LibraryWindow)).map(a => a.close())),
+      // --- The library -------------------------------------------------------------------------------------------------------------
+      /** The library's rows as gathered now (serialisable), and how long gathering took (ms). `textes`: run the text check too. */
+      bibliotheque: async ({ textes=false }={}) => {
+        const t = performance.now();
+        const textChanged = textes ? await library.checkTexts() : {};
+        const data = await library.collectLibrary({ textChanged });
+        return { rows: data.rows, packs: data.packs, pack: data.pack, timing: { ...data.timing, total: Math.round(performance.now() - t) } };
+      },
+      /**
+       * Opens the library, optionally sets its choices (`prefs`: layout, sort, dir, group, kinds, states) and types a search; returns
+       * what it shows: the visible rows' keys, the count line, its text, and how long drawing took (ms).
+       */
+      bibliothequeFenetre: async ({ query=null, prefs=null }={}) => {
+        const t = performance.now();
+        let app = await LibraryWindow.open();
+        app = foundry.applications.instances.get(`${MODULE_ID}-library`) ?? app;
+        if ( !app.rendered ) await app.render({ force: true });
+        if ( prefs ) { Object.assign(app.prefs, prefs); await app.render(); }
+        if ( query !== null ) {
+          const input = app.element.querySelector(".dhb-lib-search");
+          input.value = query;
+          input.dispatchEvent(new Event("input", { bubbles: true }));
+        }
+        const visible = Array.from(app.element.querySelectorAll("[data-key]:not([hidden])")).map(el => el.dataset.key);
+        return { id: app.id, visible, count: app.element.querySelector(".dhb-lib-count")?.textContent ?? null, drawMs: app.drawMs,
+          openMs: Math.round(performance.now() - t), layout: app.prefs.layout, texte: app.element.innerText };
+      },
+      /** Clicks a row's action in the open library (`action`: automation, sheet, verdict, duplicate, exportRow, remove, openRow). */
+      bibliothequeAction: async ({ key, action }) => {
+        const app = foundry.applications.instances.get(`${MODULE_ID}-library`);
+        const button = app?.element?.querySelector(`[data-key="${CSS.escape(key)}"] [data-action="${action}"]`);
+        if ( !button ) return false;
+        button.click();
+        return true;
+      },
+      /** Duplicates a creation as the library's button does: `{ identifier, uuid }` of the copy. */
+      dupliquer: ({ identifier }) => library.duplicateCreation(identifier),
       // --- Packs (SPEC §8.5) : `json` est le texte du fichier (ou l'objet). -----------------------------------------------------
       /** Le résumé que le MJ verrait avant d'accepter. */
       paquetApercu: ({ json }) => packs.previewPack(json),
@@ -277,20 +322,16 @@ Hooks.on("getHeaderControlsBaseActorSheet", (app, controls) => {
     onClick: () => VerdictWindow.open(app.document) });
 });
 
-// Bouton « Créer » dans le répertoire des items (`.header-actions`, templates/sidebar/directory/header.hbs:4).
+// One button in the Items directory (`.header-actions`, templates/sidebar/directory/header.hbs:4): the library, from which
+// "Create", "Paste a text" and "Packs" are one click away.
 Hooks.on("renderItemDirectory", (app, html) => {
   if ( !game.user.isGM ) return;
   const actions = html.querySelector(".header-actions");
-  if ( !actions || actions.querySelector(".dhb-open") ) return;
+  if ( !actions || actions.querySelector(".dhb-library-open") ) return;
   const button = document.createElement("button");
   button.type = "button";
-  button.className = "dhb-open";
-  button.innerHTML = `<i class="fa-solid fa-flask"></i> ${loc("Repertoire.Creer")}`;
-  button.addEventListener("click", () => Creator.open());
-  const packsButton = document.createElement("button");
-  packsButton.type = "button";
-  packsButton.className = "dhb-packs-open";
-  packsButton.innerHTML = `<i class="fa-solid fa-box-open"></i> ${loc("Repertoire.Paquets")}`;
-  packsButton.addEventListener("click", () => PacksManager.open());
-  actions.append(button, packsButton);
+  button.className = "dhb-library-open";
+  button.innerHTML = `<i class="fa-solid fa-book-open"></i> ${loc("Repertoire.Bibliotheque")}`;
+  button.addEventListener("click", () => LibraryWindow.open());
+  actions.append(button);
 });
