@@ -232,3 +232,13 @@ describe("the creatures store, beside the creations", () => {
     expect(normalizeCreatures({ v: 2 })).toEqual({ v: 1, entries: {} });
   });
 });
+
+describe.skipIf(!hasReader)("a French creature", () => {
+  it("a plain attack in French: dnd5e's data is enough; a French trait: not read", () => {
+    const f = fields("loup-de-braise-fr");
+    const v = name => featureVerdict(f.features.find(x => x.name === name), { english: false, entry: null, handled: [] }, null).status;
+    expect(v("Morsure")).toBe("dnd5e");
+    expect(v("Souffle de cendres")).toBe("dnd5e");
+    expect(v("Corps ardent")).toBe("notRead");
+  });
+});

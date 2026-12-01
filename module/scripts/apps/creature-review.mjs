@@ -28,6 +28,8 @@ function mechanicLabel(code) {
     const full = `DND5ECOMBAT.${key}`;
     if ( game.i18n.has(full) ) return engineLoc(key);
   }
+  // What DAS · Core handles in its code, with an engine older than its own labels for it.
+  if ( game.i18n.has(`DHB.Creature.Gere.${code}`) ) return loc(`Creature.Gere.${code}`);
   return code;
 }
 
@@ -148,7 +150,7 @@ export class CreatureReview extends ApplicationV2 {
       this.#field("alignment", input("alignment", f.alignment)),
       this.#field("ac", `<div class="dhb-inline">${input("ac.value", f.ac.value, "number", "min=\"0\"")}${f.ac.note ? `<span class="dhb-hint">${escape(f.ac.note)}</span>` : ""}</div>`),
       this.#field("hp", `<div class="dhb-inline">${input("hp.value", f.hp.value, "number", "min=\"1\"")}${input("hp.formula", f.hp.formula)}</div>`),
-      this.#field("speed", `<span class="dhb-value">${escape(Object.entries(f.speed).map(([k, v]) => `${labelOf(CONFIG.DND5E.movementTypes?.[k]) || k} ${v} ft`).join(", "))}${f.hover ? ` (${escape(loc("Creature.Vol"))})` : ""}</span>`),
+      this.#field("speed", `<span class="dhb-value">${escape(Object.entries(f.speed).map(([k, v]) => (k === "walk") ? `${v} ft` : `${labelOf(CONFIG.DND5E.movementTypes?.[k]) || k} ${v} ft`).join(", "))}${f.hover ? ` (${escape(loc("Creature.Vol"))})` : ""}</span>`),
       this.#field("cr", `<div class="dhb-inline">${input("cr", f.cr, "number", "min=\"0\" step=\"0.125\"")}<span class="dhb-hint">${escape(loc("Creature.Maitrise", { pb: signed(f.pb) }))}</span></div>`)
     ];
     const abilities = `<div class="dhb-abilities">${ABILITIES.map(k => `<label class="dhb-ability"><span>${escape(labelOf(CONFIG.DND5E.abilities?.[k]?.abbreviation) || k.toUpperCase())}</span>

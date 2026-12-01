@@ -536,5 +536,7 @@
   "DHB.Creature.Gestion.Automatiser": "Automation",
   "DHB.Creature.Gestion.Aide": "Each feature keeps its text, which DAS · Core reads in play. Open a feature's automation to add or change what it does.",
   "DHB.Creature.Gestion.Fiche": "Open the sheet",
-  "DHB.Creature.Gestion.Relire": "Read the stat block again"
+  "DHB.Creature.Gestion.Relire": "Read the stat block again",
+  "DHB.Creature.Gere.multiattack": "Multiattack",
+  "DHB.Creature.Gere.legendaryResistance": "Legendary Resistance"
 }

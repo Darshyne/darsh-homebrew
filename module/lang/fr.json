@@ -536,5 +536,7 @@
   "DHB.Creature.Gestion.Automatiser": "Automatisation",
   "DHB.Creature.Gestion.Aide": "Chaque capacité garde son texte, que DAS · Core lit en jeu. Ouvrez l'automatisation d'une capacité pour ajouter ou changer ce qu'elle fait.",
   "DHB.Creature.Gestion.Fiche": "Ouvrir la fiche",
-  "DHB.Creature.Gestion.Relire": "Relire le bloc de stats"
+  "DHB.Creature.Gestion.Relire": "Relire le bloc de stats",
+  "DHB.Creature.Gere.multiattack": "Attaques multiples",
+  "DHB.Creature.Gere.legendaryResistance": "Résistance légendaire"
 }

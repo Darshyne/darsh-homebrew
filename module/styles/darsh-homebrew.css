@@ -171,3 +171,6 @@ span.dhb-mark-guess { color: var(--das-warn, var(--color-level-warning, #c90)); 
 .dhb-manage-row { display: flex; align-items: center; gap: 0.6rem; padding: 0.3rem 0.5rem; border: 1px solid var(--das-line, var(--color-border, #7a7971)); border-radius: 6px; }
 .dhb-manage-row .dhb-name { flex: 1; font-weight: bold; }
 .dhb-manage-row button { flex: 0 0 auto; width: auto; }
+/* The pasted text stays in view while the features scroll by. */
+.dhb-creature .dhb-review-text { position: sticky; top: 0; }
+.dhb-creature .dhb-pasted { max-height: calc(100vh - 16rem); }

@@ -388,7 +388,11 @@ export function featureVerdict(feature, reads, draft) {
   const gaps = [...(draft?.gaps ?? [])].filter(g => g.gap === "noBrick");
   const layer = !!reads?.entry;
   let status;
-  if ( reads && !reads.english ) status = "notRead";
+  // Not English: DAS · Core reads no rule in it. A plain attack or save says nothing more than its data ("Touché : … dégâts",
+  // "Échec : …", "Réussite : …"): dnd5e's data is enough. Anything longer is left to the GM.
+  const plain = ["weapon", "save", "spellAttack"].includes(feature.kind)
+    && (String(feature.text ?? "").split(/(?<=[.!?])\s+/).filter(s => !/^(?:Touché|Hit|Échec|Failure|Réussite|Success)\s*:/i.test(s)).length <= 1);
+  if ( reads && !reads.english ) status = plain ? "dnd5e" : "notRead";
   else if ( proposals.length ) status = "proposed";
   else if ( engine.length || layer ) status = "engine";
   else if ( gaps.length ) status = "nothing";
