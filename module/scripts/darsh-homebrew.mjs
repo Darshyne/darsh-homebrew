@@ -6,7 +6,9 @@
  */
 import { MODULE_ID, loc, DAS_ENTRY, DAS_ENTRY_DONE, dasEntriesLast } from "./shared.mjs";
 import { entryDone, actorEntryDone } from "./core/verdict.mjs";
-import { registerSettings, readStore } from "./adapter/store.mjs";
+import { registerSettings, readStore, creationOf } from "./adapter/store.mjs";
+import * as anim from "./adapter/animations.mjs";
+import { choiceOf } from "./core/animations.mjs";
 import { install, homebrewPack } from "./adapter/compendium.mjs";
 import { registerRegistry, refresh, currentTable, packProblems } from "./runtime/registry.mjs";
 import { Creator } from "./apps/creator.mjs";
@@ -106,6 +108,25 @@ Hooks.once("ready", () => {
       creer: async args => (await workshop.createCreation(args)).uuid,
       automatiser: ({ identifier, recipes }) => workshop.saveAutomation(identifier, { recipes }),
       apercu: ({ identifier, recipes }) => workshop.preview(identifier, { recipes }),
+      // Animation and sound (apps/animation-panel.mjs): the choice in force and what DAS · Animations says it plays; set or clear it
+      // (`choice` null = automatic: inherited from the model, or DAS · Animations' default); open the creator on its panel.
+      animation: async ({ identifier, choice }={}) => {
+        const c = creationOf(identifier);
+        if ( !c ) return { error: `no creation "${identifier}"` };
+        const effective = (choice !== undefined) ? choice : (choiceOf(identifier, c) ?? { as: identifier });
+        return { stored: c.animation ?? null, from: c.from ?? null, inForm: choiceOf(identifier, c), supported: anim.supported(),
+          registered: anim.api()?.itemChoices?.()?.[identifier] ?? null, described: await anim.describe(c.uuid, effective) };
+      },
+      animationChoisir: async ({ identifier, choice=null }) => {
+        const c = creationOf(identifier);
+        if ( !c ) return { error: `no creation "${identifier}"` };
+        return workshop.saveAutomation(identifier, { recipes: c.recipes, animation: choice });
+      },
+      animationApercu: async ({ identifier, choice, part="use" }) => {
+        const c = creationOf(identifier);
+        if ( !c ) return { error: `no creation "${identifier}"` };
+        return anim.preview(c.uuid, choice ?? choiceOf(identifier, c) ?? { as: identifier }, part);
+      },
       retirer: ({ identifier, deleteItem=false }) => workshop.removeCreation(identifier, { deleteItem }),
       /** Retire les créations orphelines (comme au chargement) : `{ removed, unknown }`. */
       nettoyer: ({ notify=true }={}) => workshop.cleanOrphans({ notify }),

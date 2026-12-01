@@ -17,6 +17,7 @@
  * Fonctions pures : la validation d'une entrée et d'une table de sources est passée en argument (celle du moteur), pour que ce module
  * ne connaisse pas le schéma. Les problèmes sont rendus en `{ code, data }`, traduits par l'interface (`DHB.Paquet.Erreur.<code>`).
  */
+import { readAnimations } from "./animations.mjs";
 import { isIdentifier } from "./creations.mjs";
 
 export const PACK_FORMAT = "das-pack";
@@ -40,7 +41,7 @@ export const FORMAT_MIGRATIONS = Object.freeze({
 export const ISSUE_CODES = Object.freeze([
   "NotJson", "NotObject", "Format", "FormatVersion", "FormatNewer", "FormatNoMigration", "Id", "Title", "Version", "Authors",
   "License", "ContentVersion", "Requires", "EngineRange", "Modules", "Sources", "Aliases", "Rules", "RulesEmpty", "Items",
-  "UnknownKey"
+  "UnknownKey", "Animations"
 ]);
 
 /** Les raisons pour lesquelles un pack enregistré n'agit pas (ou agit en partie). */
@@ -149,7 +150,7 @@ function localAliasErrors(aliases) {
  * @returns {{pack: object|null, errors: object[], ruleErrors: Record<string, string[]>, warnings: object[]}}
  *   `pack` : la forme rangée (champs connus seulement), même en présence d'erreurs si sa structure est lisible.
  */
-export function readPack(raw, { validate, validateSources=localSourceErrors, validateAliases=localAliasErrors }) {
+export function readPack(raw, { validate, validateSources=localSourceErrors, validateAliases=localAliasErrors, checkAnimations=null }) {
   const migrated = migratePack(raw);
   if ( !migrated.pack ) return { pack: null, errors: migrated.errors, ruleErrors: {}, warnings: [] };
   const p = migrated.pack;
@@ -214,6 +215,12 @@ export function readPack(raw, { validate, validateSources=localSourceErrors, val
     }
   }
 
+  // Animations (format 2, read since the animations lot): the good choices kept, the bad ones a warning — never a refusal: a look
+  // is not a rule. `checkAnimations`: DAS · Animations' own check when it is active.
+  const read = readAnimations(p.animations, checkAnimations);
+  if ( read.errors.length ) warnings.push(issue("Animations", { errors: read.errors.join(" ; ") }));
+  const animations = read.animations;
+
   let items;
   if ( p.items !== undefined ) {
     if ( !isObject(p.items) || ((p.items.documents !== undefined) && (!Array.isArray(p.items.documents) || p.items.documents.some(d => !isObject(d)))) ) errors.push(issue("Items"));
@@ -227,6 +234,7 @@ export function readPack(raw, { validate, validateSources=localSourceErrors, val
     contentVersion: p.contentVersion,
     requires: { ...(engineRange ? { [ENGINE_ID]: engineRange } : {}), modules },
     sources, aliases, rules: structuredClone(rules),
+    ...(Object.keys(animations).length ? { animations } : {}),
     ...(items ? { items } : {})
   };
   return { pack, errors, ruleErrors, warnings };
@@ -356,7 +364,8 @@ export function registrationPlan(store, env) {
   return Object.values(normalizePacksStore(store).packs)
     .filter(rec => packStatus(rec, env).active)
     .sort((a, b) => a.pack.id.localeCompare(b.pack.id))
-    .map(({ pack }) => ({ source: sourceOf(pack.id), id: pack.id, table: pack.rules, sources: pack.sources ?? {}, aliases: pack.aliases ?? {} }));
+    .map(({ pack }) => ({ source: sourceOf(pack.id), id: pack.id, table: pack.rules, sources: pack.sources ?? {}, aliases: pack.aliases ?? {},
+      animations: pack.animations ?? {} }));
 }
 
 /**
@@ -457,11 +466,12 @@ export function summarizeImport(raw, { engine, store, env, creations=[], builtin
  * @param {{id: string, title: string, version?: string, authors?: string[], license?: string, contentVersion: number,
  *   engineRange?: string, modules?: string[], sources?: object, aliases?: object, rules: object, documents?: object[]}} meta
  */
-export function buildPack({ id, title, version="1.0.0", authors=[], license="", contentVersion, engineRange="", modules=[], sources={}, aliases={}, rules, documents=[] }) {
+export function buildPack({ id, title, version="1.0.0", authors=[], license="", contentVersion, engineRange="", modules=[], sources={}, aliases={}, rules, documents=[], animations={} }) {
   return {
     format: PACK_FORMAT, formatVersion: FORMAT_VERSION, id, title, version, authors, license, contentVersion,
     requires: { ...(engineRange ? { [ENGINE_ID]: engineRange } : {}), modules },
     sources, aliases, rules,
+    ...(Object.keys(animations).length ? { animations } : {}),
     ...(documents.length ? { items: { documents } } : {})
   };
 }
@@ -469,8 +479,9 @@ export function buildPack({ id, title, version="1.0.0", authors=[], license="", 
 /** Le texte du fichier : clés des règles triées, pour qu'un export se compare d'une version à l'autre. */
 export function packToJson(pack) {
   const sorted = obj => Object.fromEntries(Object.keys(obj ?? {}).sort().map(k => [k, obj[k]]));
-  const { items, ...rest } = pack;
+  const { items, animations, ...rest } = pack;
   return JSON.stringify({ ...rest, formatVersion: FORMAT_VERSION, sources: sorted(pack.sources), aliases: sorted(pack.aliases), rules: sorted(pack.rules),
+    ...(animations && Object.keys(animations).length ? { animations: sorted(animations) } : {}),
     ...(items ? { items } : {}) }, null, 2);
 }
 

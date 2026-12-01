@@ -23,6 +23,9 @@ import { lookUp, withVerdicts } from "../runtime/recognize.mjs";
 import { existingBlock, bindExisting, confirmDespiteExisting } from "./existing.mjs";
 import { proposeFor, factsOfItem } from "../runtime/icons.mjs";
 import { iconRow, bindIconRow } from "./icon-row.mjs";
+import { animationContext, animationSection, effectiveChoice, filterModels, onAnimationChange, pickModel, pickMedia, clearBearer }
+  from "./animation-panel.mjs";
+import * as anim from "../adapter/animations.mjs";
 
 const { ApplicationV2, DialogV2 } = foundry.applications.api;
 
@@ -57,7 +60,11 @@ export class Creator extends ApplicationV2 {
       readText: Creator.#onReadText,
       toggleProposal: Creator.#onToggleProposal,
       pasteText: Creator.#onPasteText,
-      pasteCreature: Creator.#onPasteCreature
+      pasteCreature: Creator.#onPasteCreature,
+      animPick: Creator.#onAnimPick,
+      animMedia: Creator.#onAnimMedia,
+      animPreview: Creator.#onAnimPreview,
+      animBearerClear: Creator.#onAnimBearerClear
     }
   };
 
@@ -94,14 +101,17 @@ export class Creator extends ApplicationV2 {
       // Lot 4 — `reading`: the draft read from the item's text in this window, `{ draft, status, source, applied }`.
       reading: null, readAfterCreate: false,
       // The image the model had (first proposal), and whether the GM chose an image (proposals then never replace it).
-      sourceImg: null, imgTouched: false };
+      sourceImg: null, imgTouched: false,
+      // Animation and sound (apps/animation-panel.mjs): the model's identifier, the GM's choice (null = automatic), the panel's mode.
+      from: null, animation: null, animMode: null, animQuery: "", animMedia: {} };
   }
 
   static #stateOf(identifier) {
     const c = creationOf(identifier);
     if ( !c ) return Creator.#blank();
     return { ...Creator.#blank(), step: "automation", editing: true, identifier, name: c.name, itemUuid: c.uuid,
-      base: c.base, keepBase: c.keepBase, recipes: structuredClone(c.recipes), saved: true };
+      base: c.base, keepBase: c.keepBase, recipes: structuredClone(c.recipes), saved: true,
+      from: c.from ?? null, animation: c.animation ? structuredClone(c.animation) : null };
   }
 
   get title() {
@@ -124,7 +134,9 @@ export class Creator extends ApplicationV2 {
     this.existing = this.#existing();
     if ( this.existing.length ) withVerdicts(this.existing).then(read => { if ( read && this.rendered ) this.render(); });
     const icons = await this.#icons();
-    return { item, pack: homebrewPack(), recipes: engine.recipes(), textChanged, existing: this.existing, icons };
+    // Automation step: what DAS · Animations will play for this object, and the models it offers (once per window).
+    const animation = (this.draft.step === "automation") ? await animationContext(this.draft, item, this.animCache) : null;
+    return { item, pack: homebrewPack(), recipes: engine.recipes(), textChanged, existing: this.existing, icons, animation };
   }
 
   /**
@@ -187,6 +199,12 @@ export class Creator extends ApplicationV2 {
       this.catalogueQuery = event.target.value;
       filterCatalogue(this.element, this.catalogueQuery);
     });
+    // The « same as » search of the animation panel, the same way.
+    this.element.addEventListener("input", event => {
+      if ( !event.target.classList?.contains("dhb-anim-search") ) return;
+      this.draft.animQuery = event.target.value;
+      filterModels(this.element, this.draft.animQuery);
+    });
   }
 
   /** What was typed in the catalogue search: kept across redraws, applied again after each. */
@@ -195,7 +213,11 @@ export class Creator extends ApplicationV2 {
   _onRender(context, options) {
     super._onRender?.(context, options);
     if ( this.catalogueQuery ) filterCatalogue(this.element, this.catalogueQuery);
+    if ( this.draft.animQuery ) filterModels(this.element, this.draft.animQuery);
   }
+
+  /** The animation panel's models, read once per window. */
+  animCache = {};
 
   /** Les étapes, celle en cours en avant. */
   #steps() {
@@ -299,6 +321,7 @@ export class Creator extends ApplicationV2 {
       ${blocks || `<p class="dhb-hint">${escape(loc("Automatisation.Aucune"))}</p>`}
       <details class="dhb-add" ${s.recipes.length ? "" : "open"}><summary><i class="fa-solid fa-plus"></i> ${escape(loc("Automatisation.Ajouter"))}</summary>
         ${catalogue(recipes, s.recipes.map(r => r.type), this.catalogueQuery)}</details>
+      ${animationSection(s, context.animation)}
       ${verdict}
       <details><summary>${escape(loc("Automatisation.Json"))}</summary><pre>${escape(JSON.stringify(entry, null, 2))}</pre></details>`;
   }
@@ -371,6 +394,9 @@ export class Creator extends ApplicationV2 {
       if ( d.state === "img" ) s.imgTouched = true;
       if ( d.state === "identifier" ) { s.identifierTouched = true; s.identifier = String(value).trim(); s.override = false; }
     }
+    else if ( d.anim || d.animMedia ) {
+      if ( !onAnimationChange(s, el) ) return;
+    }
     else if ( d.recipe !== undefined ) {
       const recipe = s.recipes[Number(d.recipe)];
       if ( !recipe ) return;
@@ -427,7 +453,9 @@ export class Creator extends ApplicationV2 {
   #useSource(item) {
     Object.assign(this.draft, {
       sourceUuid: item.uuid, sourceName: item.name, base: engine.entryOf(item), keepBase: true,
-      name: loc("Depart.NomCopie", { name: item.name }), img: item.img, identifierTouched: false, sourceImg: item.img, imgTouched: false
+      name: loc("Depart.NomCopie", { name: item.name }), img: item.img, identifierTouched: false, sourceImg: item.img, imgTouched: false,
+      // The variant plays as its model (DAS · Animations) until the GM chooses otherwise.
+      from: item.system?.identifier || null, animation: null, animMode: null
     });
     this.draft.identifier = suggestIdentifier(this.draft.name);
   }
@@ -585,10 +613,42 @@ export class Creator extends ApplicationV2 {
     const s = this.draft;
     // A draft read in this window: the creation keeps the fingerprint of the text it came from.
     const source = s.reading ? (sourceOf(s.reading.draft) ?? undefined) : undefined;
-    const { saved } = await saveAutomation(s.identifier, { recipes: s.recipes, keepBase: s.keepBase, name: s.name, source });
+    const { saved } = await saveAutomation(s.identifier, { recipes: s.recipes, keepBase: s.keepBase, name: s.name, source,
+      animation: s.animation ?? null });
     if ( !saved ) return ui.notifications.error(loc("Automatisation.PasEnregistre"));
     s.saved = true;
     ui.notifications.info(loc("Automatisation.Enregistre", { name: s.name }));
     this.render();
+  }
+
+  /* ------------------------------------------------------------------ */
+  /*  Animation and sound                                                */
+  /* ------------------------------------------------------------------ */
+
+  static #onAnimPick(event, target) {
+    pickModel(this.draft, target.dataset.key);
+    this.draft.saved = false;
+    this.render();
+  }
+
+  static #onAnimMedia(event, target) {
+    pickMedia(this.draft, target.dataset.field, target.dataset.name);
+    this.draft.saved = false;
+    this.render();
+  }
+
+  static #onAnimBearerClear() {
+    clearBearer(this.draft);
+    this.draft.saved = false;
+    this.render();
+  }
+
+  /** Plays the current choice on the canvas, on this client only: from the controlled token to this user's target (or the closest). */
+  static async #onAnimPreview(event, target) {
+    const item = this.draft.itemUuid ? await fromUuid(this.draft.itemUuid) : null;
+    if ( !item ) return ui.notifications.warn(loc("Natif.Introuvable"));
+    const result = await anim.preview(item, effectiveChoice(this.draft), target.dataset.part ?? "use");
+    if ( !result ) return ui.notifications.warn(loc("Animation.Absent"));
+    if ( result.skipped || result.error ) ui.notifications.info(loc("Animation.ApercuRien", { why: result.skipped ?? result.error }));
   }
 }
