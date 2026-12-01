@@ -34,6 +34,15 @@ export function modeOf(choice) {
  */
 export async function animationContext(state, item, cache) {
   if ( !anim.supported() ) return { supported: false };
+  // A failure on DAS · Animations' side never breaks the creator: the panel then shows as if it were absent.
+  try { return await readContext(state, item, cache); }
+  catch(err) {
+    console.error("darsh-homebrew | animation panel", err);
+    return { supported: false };
+  }
+}
+
+async function readContext(state, item, cache) {
   cache.models ??= await anim.catalogue("");
   const auto = state.from && (state.from !== state.identifier) ? { as: state.from } : (state.identifier ? { as: state.identifier } : null);
   const [proposal, current] = item ? await Promise.all([anim.describe(item, auto), anim.describe(item, effectiveChoice(state))]) : [null, null];
