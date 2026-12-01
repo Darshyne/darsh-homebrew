@@ -48,6 +48,8 @@ export function normalizeStore(raw) {
     // Optional (Homebrew ++ lot 4): the text this creation's automation was drafted from. A creation without it stays as it was.
     const source = normalizeSource(c.source);
     if ( source ) entries[id].source = source;
+    // Optional (creatures): the creature this feature belongs to (core/creatures.mjs). A creation without it stays as it was.
+    if ( (typeof c.creature === "string") && /^[a-z0-9]+(-[a-z0-9]+)*$/.test(c.creature) ) entries[id].creature = c.creature;
   }
   return { v: STORE_VERSION, entries };
 }
