@@ -91,3 +91,17 @@ describe("catalogue search", () => {
     expect(matchesSearch(key, [])).toBe(true);
   });
 });
+
+describe("the willing-move brick (DAS · Core §594): offered to the GM", () => {
+  it("the creator draws every field of moveDamage, and its values make a valid rule", () => {
+    const recipe = RECIPES.moveDamage;
+    expect(recipe, "DAS · Core with the moveDamage recipe (§594)").toBeTruthy();
+    expect(recipe.fields.filter(f => !drawn.includes(f.kind)).map(f => f.kind)).toEqual([]);
+    // What the text reader proposes for « if the target willingly moves 5 feet or more … takes 1d8 thunder damage, and the spell ends ».
+    const { entry, errors } = buildEntry([{ type: "moveDamage", values: { distance: 5, units: "ft", formula: "(@scaling)d8", damageType: "thunder", endsEffect: true, markOnHit: true } }],
+      { identifier: "invented-charge" });
+    expect(errors).toEqual([]);
+    expect(validateEntry(entry)).toEqual([]);
+    expect(entry.triggers.map(d => [d.on].flat()[0])).toEqual(["hit", "movesWillingly"]);
+  });
+});

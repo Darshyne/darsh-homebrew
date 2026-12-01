@@ -71,10 +71,12 @@ describe("a draft: what the reader proposed, as recipes the GM ticks", () => {
     const gust = draft("gust-of-wind");
     expect(gust.gaps.find(g => g.gap === "noBrick")).toMatchObject({ kind: "laterTurnsAction", key: null });
     const odd = draftFrom(readText({ html: "<p>The target takes 2d6 Fire damage if it willingly moves. Its shadow turns blue while it can't sing.</p>" }), { catalogue: RECIPES });
-    expect(odd.gaps.map(g => g.kind)).toEqual(["willinglyMoves"]);
+    // DAS · Core §594: the willing move has its recipe now — a proposal, no longer a gap.
+    expect(odd.gaps.map(g => g.kind)).toEqual([]);
+    expect(odd.proposals.map(p => p.type)).toContain("moveDamage");
     expect(odd.unread).toEqual(["Its shadow turns blue while it can't sing."]);
     expect(odd.native.map(n => n.kind)).toEqual(["damage"]);
-    for ( const g of [...moon.gaps, ...gust.gaps, ...odd.gaps] ) expect(GAP_KINDS).toContain(g.gap);
+    for ( const g of [...moon.gaps, ...gust.gaps] ) expect(GAP_KINDS).toContain(g.gap);
   });
 
   it("with a catalogue that lacks a recipe, the mechanic is a gap; with it, a proposal — nothing here lists the catalogue", () => {
