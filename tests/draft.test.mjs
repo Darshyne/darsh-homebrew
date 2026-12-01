@@ -45,7 +45,10 @@ describe("a draft: what the reader proposed, as recipes the GM ticks", () => {
   it("the same guard for a rule the engine already reads", () => {
     const d = draft("hold-person", { entry: { triggers: [{ on: "endOfTurn", via: "effect", do: [{ type: "resave" }] }] } });
     expect(d.proposals.find(p => p.type === "repeatSave")).toMatchObject({ state: "covered", checked: false, reason: "rules" });
-    expect(recipesOf(d)).toEqual([]);
+    // With a catalogue that has `targetTypes` (2026-11-30), "Choose a Humanoid" is a proposal of its own, until a rule declares it too.
+    expect(recipesOf(d).map(r => r.type)).toEqual(RECIPES.targetTypes ? ["targetTypes"] : []);
+    const both = draft("hold-person", { entry: { triggers: [{ on: "endOfTurn", via: "effect", do: [{ type: "resave" }] }], targets: { types: ["humanoid"] } } });
+    expect(recipesOf(both)).toEqual([]);
   });
 
   it("guessed: unticked, to check", () => {
