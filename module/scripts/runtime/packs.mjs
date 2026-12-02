@@ -13,13 +13,15 @@ import { parseJson, summarizeImport, withPack, withoutPack, withEnabled, packSta
 import { readStore, readPacks, savePacks } from "../adapter/store.mjs";
 import { homebrewPack } from "../adapter/compendium.mjs";
 import * as engine from "../adapter/engine.mjs";
+import * as anim from "../adapter/animations.mjs";
+import { creationAnimations } from "../core/animations.mjs";
 
 /** Le résumé d'un fichier pack (texte JSON ou objet), vu ce monde. */
 export function previewPack(input) {
   const { raw, errors } = (typeof input === "string") ? parseJson(input) : { raw: input, errors: [] };
   if ( errors.length ) return { pack: null, errors, ruleErrors: {}, warnings: [], canImport: false };
   return summarizeImport(raw, {
-    engine: engine.validators(), store: readPacks(), env: engine.environment(),
+    engine: { ...engine.validators(), ...anim.validators() }, store: readPacks(), env: engine.environment(),
     creations: Object.keys(readStore().entries), builtin: engine.builtinIds()
   });
 }
@@ -103,7 +105,9 @@ export async function exportCreations({ identifiers, id, title, version="1.0.0",
   const pack = buildPack({
     id: id || suggestIdentifier(title) || "homebrew-pack", title: title || id, version,
     authors: authors ?? [game.user.name], license, contentVersion: env.contentVersion,
-    engineRange: `>=${env.engineVersion}`, rules: table, documents
+    engineRange: `>=${env.engineVersion}`, rules: table, documents,
+    // The look of each exported creation (chosen, or inherited from its model), read by DAS · Animations on import.
+    animations: Object.fromEntries(Object.entries(creationAnimations(chosen)).filter(([i]) => table[i]))
   });
   return { name: packFileName(pack), text: packToJson(pack), pack, skipped };
 }

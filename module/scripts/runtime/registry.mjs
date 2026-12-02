@@ -13,6 +13,8 @@ import { compileTable } from "../core/creations.mjs";
 import { registrationPlan, packStatus } from "../core/packs.mjs";
 import { readStore, readPacks } from "../adapter/store.mjs";
 import * as engine from "../adapter/engine.mjs";
+import * as anim from "../adapter/animations.mjs";
+import { creationAnimations } from "../core/animations.mjs";
 
 /** Les sources de packs enregistrées par ce client (pour les retirer au tour suivant). */
 const packSources = new Set();
@@ -45,7 +47,32 @@ function registerAll(register=engine.register) {
       result.aliases?.length ? `, ${result.aliases.length} alias(es)` : ""}`);
     if ( result?.rejectedAliases?.length ) log.warn(`${source}: aliases rejected`, result.rejectedAliases);
   }
+  registerAnimations();
   return register(MODULE_ID, currentTable());
+}
+
+/** The animation sources this client registered with DAS · Animations (to withdraw them next time). */
+const animationSources = new Set();
+
+/**
+ * The looks of the active packs, then of the creations (registered last: they win), handed to DAS · Animations when it is active.
+ * Without it nothing happens: the choices stay in the settings and are handed over on the next start.
+ */
+export function registerAnimations() {
+  if ( !anim.supported() ) return;
+  for ( const source of animationSources ) anim.unregister(source);
+  animationSources.clear();
+  for ( const { source, animations } of currentPlan() ) {
+    if ( !Object.keys(animations ?? {}).length ) continue;
+    anim.register(`${MODULE_ID}:${source}`, animations);
+    animationSources.add(`${MODULE_ID}:${source}`);
+  }
+  anim.unregister(MODULE_ID);
+  const own = creationAnimations(readStore());
+  if ( Object.keys(own).length ) {
+    const result = anim.register(MODULE_ID, own);
+    if ( result?.errors?.length ) log.warn("animations rejected by DAS · Animations", result.errors);
+  }
 }
 
 /** À appeler pendant `init`. */

@@ -78,10 +78,14 @@ export async function createCreation({ sourceUuid=null, nature="spell", name, im
   const pack = homebrewPack();
   if ( !pack ) throw new Error("Homebrew compendium missing");
   // Sans base fournie, celle du modèle : son automatisation en vigueur (toutes couches).
-  if ( base === undefined ) base = (sourceUuid && !data) ? engine.entryOf(await fromUuid(sourceUuid)) : null;
+  const model = (sourceUuid && !data) ? await fromUuid(sourceUuid) : null;
+  if ( base === undefined ) base = model ? engine.entryOf(model) : null;
+  // The model's identifier: the creation plays as its model (DAS · Animations) until the GM chooses otherwise (core/animations.mjs).
+  const from = model ? (engine.identifierOf?.(model) ?? model.system?.identifier ?? null) : null;
   const item = await createItem(pack, await itemData({ sourceUuid, nature, name, img, identifier, data }));
   if ( !item ) throw new Error("item creation refused");
-  await saveCreation(identifier, { uuid: item.uuid, name: item.name, recipes: [], base, keepBase, recipesVersion: engine.recipes().version });
+  await saveCreation(identifier, { uuid: item.uuid, name: item.name, recipes: [], base, keepBase, recipesVersion: engine.recipes().version,
+    ...((from && (from !== identifier)) ? { from } : {}) });
   return item;
 }
 
@@ -101,12 +105,15 @@ export function preview(identifier, { recipes=[], base=null, keepBase=true }) {
  * `source` (Homebrew ++ lot 4) : the text a draft was read from, `{ fingerprint, language }` — kept with the creation when given,
  * removed with `null`, left as it is when omitted.
  */
-export async function saveAutomation(identifier, { recipes=[], keepBase=null, name=null, source }={}) {
+export async function saveAutomation(identifier, { recipes=[], keepBase=null, name=null, source, animation }={}) {
   const current = creationOf(identifier);
   if ( !current ) throw new Error(`no creation "${identifier}"`);
   const next = { ...current, recipes, keepBase: keepBase ?? current.keepBase, name: name ?? current.name, recipesVersion: engine.recipes().version };
   if ( source === null ) delete next.source;
   else if ( source !== undefined ) next.source = source;
+  // The animation choice (core/animations.mjs): `undefined` leaves it, `null` goes back to the default (inherited or DAS · Animations').
+  if ( animation === null ) delete next.animation;
+  else if ( animation !== undefined ) next.animation = animation;
   const { problems } = preview(identifier, next);
   if ( problems.length ) return { saved: false, problems };
   await saveCreation(identifier, next);

@@ -12,6 +12,8 @@
  * connaisse pas le schéma.
  */
 
+import { normalizeChoice, isIdentifierKey } from "./animations.mjs";
+
 export const STORE_VERSION = 1;
 
 const isObject = v => (typeof v === "object") && (v !== null) && !Array.isArray(v);
@@ -50,6 +52,10 @@ export function normalizeStore(raw) {
     if ( source ) entries[id].source = source;
     // Optional (creatures): the creature this feature belongs to (core/creatures.mjs). A creation without it stays as it was.
     if ( (typeof c.creature === "string") && /^[a-z0-9]+(-[a-z0-9]+)*$/.test(c.creature) ) entries[id].creature = c.creature;
+    // Optional (animations): the identifier of the model it was made from, and the GM's animation choice (core/animations.mjs).
+    if ( isIdentifierKey(c.from) ) entries[id].from = c.from;
+    const animation = c.animation ? normalizeChoice(c.animation) : null;
+    if ( animation ) entries[id].animation = animation;
   }
   return { v: STORE_VERSION, entries };
 }
