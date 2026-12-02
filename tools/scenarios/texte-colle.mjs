@@ -6,7 +6,9 @@
  *    16 characters, and the whole pasted body as its description;
  *  - its draft: the push and the Prone condition on a failed save are proposed, read word for word; "willingly moves" is listed
  *    as having no brick; `api.mcp.brouillonEnregistrer` saves the draft;
- *  - the Wizard casts it on the Zombie: on a failed save, pushed 10 ft, Prone, Fire damage applied.
+ *  - the Wizard casts it on the Zombie: on a failed save, pushed 10 ft, Prone, Fire damage applied;
+ *  - "Frost Darts", invented, as a page prints a 2014 spell: its "At Higher Levels" paragraph (one more dart per slot level) is read
+ *    as data, and the created spell's target count is dnd5e's own formula ("@item.level + 2").
  *
  * Needs an engine with `api.content.readText`: skipped otherwise.
  * Run with the engine's runner: `node tools/scenario.mjs "../Foundry dnd5e homebrew/tools/scenarios"` (from the engine's repository).
@@ -17,6 +19,11 @@ const TEXT = "Ember Lash\nLevel 1 Evocation (Wizard)\nCasting Time: Action\nRang
   + "taking 3d6 Fire damage on a failed save or half as much damage on a successful one. On a failed save, a creature is also pushed 10 feet away from you and has the Prone condition. "
   + "A creature that willingly moves through the embers before the start of your next turn takes the damage again.\n"
   + "Using a Higher-Level Spell Slot. The damage increases by 1d6 for each spell slot level above 1.";
+/** The same kind of invented spell, as a page prints a 2014 spell (header « level 1 - evocation », « At Higher Levels. When you cast … »). */
+const ID_2014 = "frost-darts";
+const TEXT_2014 = "Frost Darts\nlevel 1 - evocation\nCasting Time: 1 action\nRange: 120 feet\nComponents: V, S\nDuration: Instantaneous\n"
+  + "You create three darts of rime. Each dart hits a creature of your choice that you can see within range. A dart deals 1d4 + 1 cold damage to its target.\n"
+  + "At Higher Levels. When you cast this spell using a spell slot of 2nd level or higher, the spell creates one more dart for each slot level above 1st.";
 
 export default {
   name: "homebrew — creation from a pasted text (an invented spell read, reviewed, created, drafted, saved, cast)",
@@ -67,6 +74,21 @@ export default {
       && [part?.types].flat().includes("fire") && part?.scaling?.mode === "whole", `save ${JSON.stringify(activities[0]?.save?.ability)}, damage ${JSON.stringify(part)}`);
     ctx.expect(/A lash of embers strikes/.test(item.system.description?.value ?? "") && /willingly moves/.test(item.system.description.value) && !/Casting Time/.test(item.system.description.value),
       "its description is the pasted body, whole, without the header");
+
+    // --- A 2014 page: "At Higher Levels. When you cast this spell using a spell slot of 2nd level or higher, … one more dart" ----
+    // Its scaling is data: one more target per slot level, from three darts — the target count dnd5e writes for its own Magic Missile.
+    const read14 = await hb("collerLire", { text: TEXT_2014 });
+    const s14 = read14.fields.scaling;
+    ctx.expect(read14.fields.level === 1 && read14.fields.school === "evo" && s14.mode === "slot" && s14.what === "count" && s14.noun === "projectile" && s14.base === 3 && s14.above === 1
+      && !(read14.notes ?? []).includes("upcastKept"), `2014 page: level ${read14.fields.level} ${read14.fields.school}, scaling ${JSON.stringify(s14)}, notes ${JSON.stringify(read14.notes)}`);
+    const review14 = await hb("collerFenetre", { text: TEXT_2014 });
+    ctx.expect(/3 projectile/.test(review14.texte ?? "") && !/not in the simple form|pas sous la forme simple/.test(review14.texte ?? ""), "the review screen shows the scaling, not the « kept as text » note");
+    await hb("fermer");
+    await hb("retirer", { identifier: ID_2014, deleteItem: true });
+    ctx.restore(() => hb("retirer", { identifier: ID_2014, deleteItem: true }));
+    const created14 = await hb("collerCreer", { text: TEXT_2014, identifier: ID_2014 });
+    const { data: item14 } = await ctx.call("get-compendium-entry", { uuid: created14.uuid });
+    ctx.expect(item14.system.target?.affects?.count === "@item.level + 2", `target count ${JSON.stringify(item14.system.target?.affects?.count)} (expected "@item.level + 2")`);
 
     // --- Its draft, saved ------------------------------------------------------------------------------------------------
     const draftRead = await hb("lire", { uuid: created.uuid });

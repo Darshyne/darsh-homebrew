@@ -5,7 +5,7 @@ import { resolve } from "node:path";
 import { CORE } from "./das-core.mjs";
 import { draftFrom, recipesOf, sourceOf, requestOf, PROPOSAL_STATES, COVER_REASONS, GAP_KINDS } from "../module/scripts/core/draft.mjs";
 import { normalizeStore, withCreation, normalizeSource, sourceChanged, compileTable } from "../module/scripts/core/creations.mjs";
-import { fieldsFrom, itemDataFrom, descriptionOf, markedText, parseDice, PASTE_NATURES } from "../module/scripts/core/import.mjs";
+import { fieldsFrom, itemDataFrom, descriptionOf, markedText, parseDice, PASTE_NATURES, levelFormula, scalingLine, SCALING_LINES } from "../module/scripts/core/import.mjs";
 
 /**
  * Drafts and pasted texts (Homebrew ++ lot 4). The reader, the recipes and the SRD 5.2 spell texts are the engine's
@@ -300,5 +300,84 @@ describe("a pasted spell that attacks with the caster's weapon (invented text, t
       + "One creature within range makes a Dexterity saving throw, taking 2d6 Fire damage on a failed save. If the target willingly moves 5 feet or more before the start of your next turn, the target takes 1d8 fire damage." });
     const { fields } = fieldsFrom(reading);
     expect(fields.activity).toMatchObject({ kind: "save", ability: "dex", damage: [{ formula: "2d6", type: "fire" }] });
+  });
+});
+
+describe("the higher-level paragraph, 2014 and 2024 wordings (the shape web pages print)", () => {
+  let n = 0;
+  const randomId = () => `hlid${String(++n).padStart(12, "0")}`;
+  const page = (name, head, body, higher) => `${name}
+${head}
+Casting Time: 1 action
+Range: 120 feet
+Components: V, S
+Duration: Instantaneous
+${body}
+At Higher Levels. ${higher}`;
+  const pasted = text => { const { fields, marks, notes } = fieldsFrom(readText({ text })); return { fields, marks, notes, data: itemDataFrom(fields, { randomId }) }; };
+
+  it("dnd5e's own formulas of the slot level", () => {
+    expect(levelFormula(3, 1, 1)).toBe("@item.level + 2");
+    expect(levelFormula(1, 1, 2)).toBe("@item.level - 1");
+    expect(levelFormula(2, 1, 2)).toBe("@item.level");
+    expect(levelFormula(10, 5, 2)).toBe("5 * @item.level");
+    expect(levelFormula(1, 2, 3)).toBe("2 * @item.level - 5");
+    expect(levelFormula(20, 5, 3, 2)).toBe("20 + 5 * floor((@item.level - 3) / 2)");
+  });
+
+  it("Magic Missile (SRD 5.1, CC-BY-4.0): one more dart per level becomes the target count, as dnd5e writes it", () => {
+    const { fields, marks, notes, data } = pasted(page("Magic Missile", "level 1 - evocation",
+      "You create three glowing darts of magical force. Each dart hits a creature of your choice that you can see within range. A dart deals 1d4 + 1 force damage to its target. The darts all strike simultaneously, and you can direct them to hit one creature or several.",
+      "When you cast this spell using a spell slot of 2nd level or higher, the spell creates one more dart for each slot level above 1st."));
+    expect(fields.scaling).toEqual({ mode: "slot", what: "count", above: 1, every: 1, noun: "projectile", step: 1, base: 3 });
+    expect(marks.scaling).toBe("read");
+    expect(notes).not.toContain("upcastKept");
+    expect(data.system.target.affects.count).toBe("@item.level + 2");
+    expect(scalingLine(fields.scaling)).toEqual(["slotProjectiles", { step: 1, base: 3, above: 1 }]);
+  });
+
+  it("one more target (invented, 2014 wording); the count from one when the text does not say", () => {
+    const blessed = pasted(page("Starlit Ward", "level 1 - abjuration", "Up to three creatures of your choice within range shine with starlight.",
+      "When you cast this spell using a spell slot of 2nd level or higher, you can target one additional creature for each slot level above 1st."));
+    expect(blessed.data.system.target.affects.count).toBe("@item.level + 2");
+    const held = pasted(page("Stone Grip", "level 2 - transmutation", "Choose a humanoid that you can see within range. It must succeed on a Strength saving throw or be unable to move.",
+      "When you cast this spell using a spell slot of 3rd level or higher, you can target one additional humanoid for each slot level above 2nd."));
+    expect(held.fields.scaling).toMatchObject({ what: "count", noun: "target", base: 1, above: 2 });
+    expect(held.data.system.target.affects.count).toBe("@item.level - 1");
+  });
+
+  it("dice every two levels, a bigger area, a longer duration", () => {
+    const blade = pasted(page("Cinder Edge", "level 2 - evocation", "Make a melee spell attack against a creature within your reach. On a hit, the target takes 3d6 fire damage.",
+      "When you cast this spell using a spell slot of 4th level or higher, the damage increases by 1d6 for every two slot levels above 2nd."));
+    expect(blade.fields.scaling).toMatchObject({ what: "damage", formula: "1d6", every: 2, above: 2 });
+    expect(Object.values(blade.data.system.activities)[0].damage.parts[0].scaling).toEqual({ mode: "half", number: 1, formula: "" });
+    expect(scalingLine(blade.fields.scaling)[0]).toBe("slotEvery");
+
+    const fog = pasted(page("Ash Veil", "level 1 - conjuration", "You create a 20-foot-radius sphere of ash centered on a point within range. The sphere spreads around corners.",
+      "When you cast this spell using a spell slot of 2nd level or higher, the radius of the ash increases by 20 feet for each slot level above 1st."));
+    expect(fog.fields.scaling).toMatchObject({ what: "area", size: 20, above: 1 });
+    expect(fog.data.system.target.template.size).toBe("20 * @item.level");
+
+    const circle = pasted(page("Salt Ring", "level 3 - abjuration", "A ring of salt wards a 10-foot-radius cylinder for the duration.",
+      "When you cast this spell using a spell slot of 4th level or higher, the duration increases by 1 hour for each slot level above 3rd.").replace("Duration: Instantaneous", "Duration: 1 hour"));
+    expect(circle.fields.scaling).toMatchObject({ what: "duration", value: 1, units: "hour", above: 3 });
+    expect(circle.data.system.duration).toEqual({ value: "@item.level - 2", units: "hour" });
+  });
+
+  it("what dnd5e cannot hold stays text, and the GM is told; a paragraph read in part is said too", () => {
+    const tiers = pasted(page("Iron Oath", "level 5 - enchantment", "A creature within range must succeed on a Wisdom saving throw or be charmed.",
+      "When you cast this spell with a 6th-level spell slot, the duration is concentration, up to 10 minutes."));
+    expect(tiers.fields.scaling).toEqual({ mode: "none" });
+    expect(tiers.notes).toContain("upcastKept");
+    const both = pasted(page("Tide Lash", "level 3 - evocation", "Each creature in a 15-foot cone must make a Strength saving throw, taking 4d8 cold damage on a failed save, or half as much damage on a successful one.",
+      "When you cast this spell using a spell slot of 4th level or higher, the damage increases by 1d8 and the distance moved increases by 5 feet for each slot level above 3rd."));
+    expect(both.fields.scaling).toMatchObject({ what: "damage", formula: "1d8" });
+    expect(both.marks.scaling).toBe("guess");
+    expect(both.notes).toContain("upcastPartial");
+  });
+
+  it("every review line has its text", () => {
+    const en = JSON.parse(readFileSync(new URL("../module/lang/en.json", import.meta.url), "utf8"));
+    for ( const key of SCALING_LINES ) expect(en[`DHB.Coller.Montee.${key}`], key).toBeTruthy();
   });
 });

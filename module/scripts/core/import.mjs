@@ -39,7 +39,37 @@ export const PASTE_NATURES = Object.freeze({
 export const PASTE_NATURE_KEYS = Object.freeze(Object.keys(PASTE_NATURES));
 
 /** The notes `fieldsFrom` can give the review screen. */
-export const NOTE_CODES = Object.freeze(["natureUnsure", "metres", "upcastKept", "statusGuessed", "creature", "weaponAttack"]);
+export const NOTE_CODES = Object.freeze(["natureUnsure", "metres", "upcastKept", "upcastPartial", "statusGuessed", "creature", "weaponAttack"]);
+
+/** The lines `scalingLine` can give the review screen (keys under `DHB.Coller.Montee.`). */
+export const SCALING_LINES = Object.freeze(["cantrip", "slot", "slotEvery", "slotTargets", "slotTargetsEvery", "slotProjectiles", "slotProjectilesEvery",
+  "slotArea", "slotAreaEvery", "slotDuration", "slotDurationEvery"]);
+
+/**
+ * A formula of the slot level: `start` at level `above`, plus `step` every `every` level(s) above it — the way dnd5e writes its own
+ * ("2 + @item.level" for three darts at level 1, "@item.level - 1" for one target at level 2).
+ */
+export function levelFormula(start, step, above, every=1) {
+  if ( every > 1 ) return `${start} + ${step} * floor((@item.level - ${above}) / ${every})`;
+  const k = start - (step * above);
+  const lead = (step === 1) ? "@item.level" : `${step} * @item.level`;
+  return (k === 0) ? lead : `${lead} ${(k > 0) ? "+" : "-"} ${Math.abs(k)}`;
+}
+
+/**
+ * The line the review screen shows for a scaling: `[i18n key, data]` (keys under `DHB.Coller.Montee.`).
+ * @param {object} scaling   `fields.scaling`
+ */
+export function scalingLine(scaling) {
+  const s = scaling ?? {};
+  if ( s.mode === "cantrip" ) return ["cantrip", { formula: s.formula }];
+  const every = (s.every > 1) ? { every: s.every } : {};
+  const key = suffix => `${suffix}${(s.every > 1) ? "Every" : ""}`;
+  if ( s.what === "count" ) return [key((s.noun === "projectile") ? "slotProjectiles" : "slotTargets"), { step: s.step, base: s.base ?? 1, above: s.above, ...every }];
+  if ( s.what === "area" ) return [key("slotArea"), { size: s.size, above: s.above, ...every }];
+  if ( s.what === "duration" ) return [key("slotDuration"), { value: s.value, units: s.units, above: s.above, ...every }];
+  return [key("slot"), { formula: s.formula, above: s.above, ...every }];
+}
 
 /** What kind of activity a text gives. */
 export const ACTIVITY_KINDS = Object.freeze(["none", "save", "attack", "heal", "enchant"]);
@@ -141,10 +171,23 @@ export function fieldsFrom(reading, { nature=null }={}) {
   marks.area = area ? "read" : "default";
   if ( area?.converted && !notes.includes("metres") ) notes.push("metres");
 
-  // Scaling, in its simple form only.
+  // Scaling: what dnd5e's data can hold — dice of damage or healing, more targets or projectiles (the target count), a bigger area
+  // (its size), a longer duration (its value), each a formula of the slot level. Anything else stays in the description.
   const upcast = statements.upcast ?? null;
+  const holds = up => {
+    if ( !up || (up.what === "other") ) return false;
+    if ( up.what === "area" ) return !!fields.area && (up.units === "ft");
+    if ( up.what === "duration" ) return fields.duration?.units === up.units;
+    return true;
+  };
   if ( statements.cantripScaling ) { fields.scaling = { mode: "cantrip", formula: statements.cantripScaling.formula }; marks.scaling = "read"; }
-  else if ( upcast && (upcast.what !== "other") ) { fields.scaling = { mode: "slot", what: upcast.what, formula: upcast.formula, above: upcast.above }; marks.scaling = "read"; }
+  else if ( holds(upcast) ) {
+    const { what, formula, above, every=1, all=false, noun, step, base, size, value, units } = upcast;
+    const kept = { damage: { formula, all }, healing: { formula }, count: { noun, step, base: base ?? null }, area: { size }, duration: { value, units } }[what];
+    fields.scaling = { mode: "slot", what, above, every, ...kept };
+    marks.scaling = (upcast.partial || ((what === "count") && !base)) ? "guess" : "read";
+    if ( upcast.partial || (upcast.also ?? []).some(a => a.what !== what) ) notes.push("upcastPartial");
+  }
   else {
     fields.scaling = { mode: "none" };
     marks.scaling = "default";
@@ -170,9 +213,11 @@ function damagePart({ formula, type }, scaling=null) {
     custom: { enabled: false, formula: "" }, scaling: { mode: "", number: null, formula: "" } };
   if ( scaling ) {
     const step = parseDice(scaling.formula);
+    // "half": every other step (shared/damage-field.mjs:111-114), for "every two slot levels".
+    const mode = (scaling.every === 2) ? "half" : "whole";
     // Same die: more dice per step. Another die (or a flat amount): a formula added per step.
-    if ( step.number && (step.denomination === dice.denomination) && !step.bonus ) part.scaling = { mode: "whole", number: step.number, formula: "" };
-    else part.scaling = { mode: "whole", number: null, formula: String(scaling.formula) };
+    if ( step.number && (step.denomination === dice.denomination) && !step.bonus ) part.scaling = { mode, number: step.number, formula: "" };
+    else part.scaling = { mode, number: null, formula: String(scaling.formula) };
   }
   return part;
 }
@@ -225,11 +270,23 @@ export function itemDataFrom(fields, { description="", randomId, statusName=s =>
     units: "ft", count: "", contiguous: false } : null;
   if ( isSpell ) system.target = { template: template ?? { type: "", units: "", count: "", contiguous: false }, affects: { type: "creature", count: template ? "" : "1", choice: false, special: "" } };
 
+  // Slot scaling of what is not dice, written as dnd5e writes its own spells (formulas of `@item.level`; target-field.mjs:17-31,
+  // duration-field.mjs:17-20 hold formulas): Magic Missile's three darts at level 1 are "2 + @item.level" targets.
+  const up = (isSpell && (fields.scaling?.mode === "slot")) ? fields.scaling : null;
+  const every = Number(up?.every) || 1;
+  if ( up?.what === "count" ) system.target.affects.count = levelFormula(Number(up.base) || 1, Number(up.step) || 1, Number(up.above) || 0, every);
+  if ( (up?.what === "area") && template && Number(template.size) ) system.target.template.size = levelFormula(Number(template.size), Number(up.size), Number(up.above) || 0, every);
+  if ( (up?.what === "duration") && (system.duration.units === up.units) && Number(system.duration.value) ) {
+    system.duration.value = levelFormula(Number(system.duration.value), Number(up.value), Number(up.above) || 0, every);
+  }
+
   const a = fields.activity ?? { kind: "none" };
   if ( a.kind !== "none" ) {
     const id = randomId();
-    const scaling = (["slot", "cantrip"].includes(fields.scaling?.mode) && (fields.scaling.what !== "healing")) ? fields.scaling : null;
-    const parts = (a.damage ?? []).map((d, i) => damagePart(d, (i === 0) ? scaling : null));
+    const dice = ["slot", "cantrip"].includes(fields.scaling?.mode) && ((fields.scaling.mode === "cantrip") || (fields.scaling.what === "damage"));
+    const scaling = dice ? fields.scaling : null;
+    // "Both types of damage increase": every part scales; otherwise the first.
+    const parts = (a.damage ?? []).map((d, i) => damagePart(d, ((i === 0) || scaling?.all) ? scaling : null));
     const activity = { _id: id, type: a.kind, sort: 0, activation: { type: isSpell ? system.activation.type : "action", value: null, override: false } };
     if ( !isSpell && template ) activity.target = { template, affects: { type: "creature", count: "", choice: false, special: "" }, override: false, prompt: true };
     if ( a.kind === "save" ) {

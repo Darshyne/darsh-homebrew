@@ -9,7 +9,7 @@
  */
 import { MODULE_ID, loc, escape, option, labelOf } from "../shared.mjs";
 import { suggestIdentifier } from "../core/creations.mjs";
-import { PASTE_NATURES, PASTE_NATURE_KEYS, ACTIVITY_KINDS } from "../core/import.mjs";
+import { PASTE_NATURES, PASTE_NATURE_KEYS, ACTIVITY_KINDS, scalingLine } from "../core/import.mjs";
 import { homebrewPack } from "../adapter/compendium.mjs";
 import { readerSupported, statBlockSupported, rulesFor } from "../adapter/engine.mjs";
 import { knownState } from "../core/known.mjs";
@@ -184,7 +184,11 @@ export class PasteWindow extends ApplicationV2 {
     }
     rows.push(this.#field("area", `${select("area.shape", `${option("", loc("Coller.Aucun"), !f.area)}${["sphere", "radius", "cone", "cube", "cylinder", "line"].map(k => option(k, labelOf(CONFIG.DND5E.areaTargetTypes?.[k]) || k, f.area?.shape === k)).join("")}`)}
       ${f.area ? `${input("area.size", f.area.size, "number", "min=\"0\"")} <span class="dhb-hint">${escape(CONFIG.DND5E.movementUnits?.ft?.abbreviation ?? "ft")}</span>` : ""}`));
-    if ( f.scaling.mode !== "none" ) rows.push(this.#field("scaling", `<label>${check("scalingKept", true)} ${escape(loc(`Coller.Montee.${f.scaling.mode}`, { formula: f.scaling.formula, above: f.scaling.above ?? "" }))}</label>`));
+    if ( f.scaling.mode !== "none" ) {
+      const [key, data] = scalingLine(f.scaling);
+      const units = (f.scaling.what === "duration") ? { units: labelOf(CONFIG.DND5E.timePeriods?.[data.units]) || data.units } : {};
+      rows.push(this.#field("scaling", `<label>${check("scalingKept", true)} ${escape(loc(`Coller.Montee.${key}`, { ...data, ...units }))}</label>`, { mark: s.result.marks.scaling }));
+    }
     if ( f.status ) rows.push(this.#field("status", `<label>${check("status.apply", f.status.apply)} ${escape(loc("Coller.Etat", { status: labelOf(CONFIG.DND5E.conditionTypes?.[f.status.status]) || f.status.status }))}</label>`));
 
     const problems = identityProblems({ name: f.name, identifier: s.identifier, override: s.override }).map(([key, data]) => loc(key, data));

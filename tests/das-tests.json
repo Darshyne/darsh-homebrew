@@ -35,7 +35,7 @@
       { "prefix": "DHB.Coller.Duree", "values": ["inst", "round", "minute", "hour", "day", "year", "perm", "disp", "spec"] },
       { "prefix": "DHB.Coller.Reussite", "values": ["half", "none"] },
       { "prefix": "DHB.Coller.Attaque", "values": ["melee", "ranged"] },
-      { "prefix": "DHB.Coller.Montee", "values": ["slot", "cantrip"] },
+      { "prefix": "DHB.Coller.Montee", "file": "core/import.mjs", "export": "SCALING_LINES" },
       { "prefix": "DHB.Coller.Periode", "values": ["dawn", "dusk"] },
       { "prefix": "DHB.Reglages.Coller", "values": ["Nom", "Aide", "Bouton"] },
       { "prefix": "DHB.Bibliotheque.Genre", "file": "core/library.mjs", "export": "LIBRARY_KINDS" },
