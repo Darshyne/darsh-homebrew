@@ -23,15 +23,15 @@ export default {
 
   async run(ctx) {
     const call = async (moduleId, fn, args={}) => {
-      const r = await ctx.call("call-module-api", { moduleId, fn, args, waitMs: 10000 });
+      const r = await ctx.call("call-module-api", { moduleId, fn, args, waitMs: 8000 });
       if ( !r.settled ) throw new Error(`${moduleId}.${fn}: no answer`);
       return r.result;
     };
     const hb = (fn, args) => call("darsh-homebrew", fn, args);
     const da = (fn, args) => call("darsh-animations", fn, args);
 
-    const detection = await da("detection").catch(() => null);
-    if ( !detection ) return ctx.skip?.("DAS · Animations not active") ?? ctx.expect(false, "DAS · Animations active");
+    const detection = await da("detection").catch(e => ({ error: e.message }));
+    if ( !detection?.sequencer ) return ctx.expect(false, `DAS · Animations active with Sequencer (${JSON.stringify(detection)})`);
 
     const cleanup = async () => {
       for ( const id of [VARIANT, BLANK] ) await hb("retirer", { identifier: id, deleteItem: true });
