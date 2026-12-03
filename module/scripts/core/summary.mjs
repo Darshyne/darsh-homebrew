@@ -74,7 +74,8 @@ export function summaryOf(reading, draft, fields, { catalogue={} }={}) {
     const { status, reason } = statusOf(m);
     if ( (status === "recipe") && catalogue[m.recipe] ) { span(m, "automated"); continue; }
     if ( status === "native" ) {
-      const holds = ON_SHEET[m.kind];
+      // An effect statement is on the sheet when the GM kept it as a built effect (core/import.mjs `buffsOf`).
+      const holds = (m.kind === "activeEffect") ? (x => (x.buffs ?? []).some(b => b.apply && (b.start === m.start) && (b.fragment === m.fragment))) : ON_SHEET[m.kind];
       if ( holds?.(f) ) {
         out.sheet.push({ kind: m.kind, values: m.values ?? {}, fragment: m.fragment ?? "" });
         span(m, "sheet");

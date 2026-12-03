@@ -28,6 +28,19 @@ const { ApplicationV2 } = foundry.applications.api;
 
 const configOptions = (table, current, { blank=false }={}) => `${blank ? option("", "—", !current) : ""}${Object.entries(table ?? {}).map(([k, v]) => option(k, labelOf(v) || k, k === current)).join("")}`;
 
+/** One built effect, in the GM's words: "Resistance to Fire", "+2 to AC", "Fly Speed 60 ft"… */
+function buffLabel({ what, values: v={} }) {
+  const config = (table, key) => labelOf(CONFIG.DND5E[table]?.[key]) || key;
+  const data = {
+    types: (v.types ?? []).map(t => config("damageTypes", t)).join(", "),
+    bonus: (n => ((n > 0) ? `+${n}` : String(n ?? "")))((what === "speed") ? v.value : v.bonus), value: v.value,
+    movement: config("movementTypes", v.movement ?? "walk"), formula: v.formula ?? "",
+    abilities: (v.abilities ?? []).map(a => config("abilities", a)).join(", ")
+  };
+  const key = (what === "speed") ? `speed.${v.op ?? "add"}` : (what === "saveMode") ? `saveMode.${(v.mode ?? 1) > 0 ? "advantage" : "disadvantage"}` : what;
+  return loc(`Coller.Effet.${key}`, data);
+}
+
 export class PasteWindow extends ApplicationV2 {
   constructor(options={}) {
     super(options);
@@ -195,6 +208,8 @@ export class PasteWindow extends ApplicationV2 {
       const units = (f.scaling.what === "duration") ? { units: labelOf(CONFIG.DND5E.timePeriods?.[data.units]) || data.units } : {};
       rows.push(this.#field("scaling", `<label>${check("scalingKept", true)} ${escape(loc(`Coller.Montee.${key}`, { ...data, ...units }))}</label>`, { mark: s.result.marks.scaling }));
     }
+    // Effects built from the text (Resistance, AC, Speed…), each ticked or not.
+    if ( f.buffs?.length ) rows.push(this.#field("buffs", f.buffs.map((b, i) => `<label class="dhb-buff">${check(`buffs.${i}.apply`, b.apply)} ${escape(buffLabel(b))}</label>`).join("<br>")));
     if ( f.status ) rows.push(this.#field("status", `<label>${check("status.apply", f.status.apply)} ${escape(loc("Coller.Etat", { status: labelOf(CONFIG.DND5E.conditionTypes?.[f.status.status]) || f.status.status }))}</label>`));
 
     const blocked = this.blockers.length > 0;

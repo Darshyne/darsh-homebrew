@@ -141,7 +141,9 @@ export function fieldsFrom(reading, { nature=null }={}) {
   }
 
   // One activity: a save, an attack or healing — whichever the text states first; the damage that goes with it.
-  const save = statements.saves?.[0] ?? null;
+  // "You have Advantage on Wisdom saving throws" names a save the text grants Advantage on, not a save it calls for.
+  const granted = (reading?.mechanics ?? []).filter(m => (m.kind === "activeEffect") && (m.values?.what === "saveMode"));
+  const save = (statements.saves ?? []).find(x => !granted.some(m => (x.start < m.end) && (x.end > m.start))) ?? null;
   const attack = statements.attacks?.[0] ?? null;
   const healing = statements.healing ?? null;
   const first = [save && ["save", save.start], attack && ["attack", attack.start], healing && ["heal", healing.start]].filter(Boolean).sort((a, b) => a[1] - b[1])[0];
@@ -201,7 +203,60 @@ export function fieldsFrom(reading, { nature=null }={}) {
   const status = (reading?.mechanics ?? []).find(m => (m.kind === "outcomeStatus") && (m.values?.on === ((kind === "attack") ? "hit" : "failedSave")));
   fields.status = (status && ["save", "attack"].includes(kind)) ? { status: status.values.status, apply: false } : null;
   if ( fields.status ) { marks.status = "guess"; notes.push("statusGuessed"); }
+
+  // Buffs and penalties dnd5e holds in an effect (Resistance, AC, Speed, Fly Speed, Temporary Hit Points, Advantage on saves): built
+  // as an effect a utility activity applies (`itemDataFrom`), only for a text with no save, attack or healing of its own — there,
+  // whom the effect falls on would be a guess. Ticked when read word for word; the GM can untick each one.
+  fields.buffs = (kind === "none") ? buffsOf(reading) : [];
+  if ( fields.buffs.length ) marks.buffs = fields.buffs.every(b => b.apply) ? "read" : "guess";
   return { fields, marks, notes };
+}
+
+/** The effect statements of a reading that `itemDataFrom` can build. */
+export const BUFF_KINDS = Object.freeze(["resistance", "immunity", "vulnerability", "ac", "acMin", "speed", "saveMode", "tempHp"]);
+
+function buffsOf(reading) {
+  const out = [];
+  for ( const m of reading?.mechanics ?? [] ) {
+    if ( (m.kind !== "activeEffect") || !BUFF_KINDS.includes(m.values?.what) ) continue;
+    const { what, ...values } = m.values;
+    // Twice the same statement (a heading and its sentence): once.
+    if ( out.some(b => (b.what === what) && (JSON.stringify(b.values) === JSON.stringify(values))) ) continue;
+    out.push({ what, values, apply: m.confidence === "exact", fragment: m.fragment ?? "", start: m.start ?? null, end: m.end ?? null });
+  }
+  return out;
+}
+
+/** One second, one minute… in seconds: an effect's duration (V14 ActiveEffect `duration { value, units: "seconds" }`). */
+const SECONDS = { round: 6, minute: 60, hour: 3600, day: 86400 };
+
+/**
+ * The changes of one buff, as dnd5e 6 writes them in its own spells (SRD 5.2 sources, `packs/_source/spells24`): Protection from Energy
+ * `system.traits.dr.value` add; Shield of Faith `system.attributes.ac.bonus` add; Barkskin `system.attributes.ac.min` upgrade;
+ * Longstrider movement add, Fly movement upgrade — under `system.attributes.movement.speeds.<type>` since dnd5e 6.1 (the old keys
+ * are shimmed: dnd5e 6.1.2 `dnd5e.mjs:7615-7627` ActiveEffect5e SHIM_FIELDS, MovementField `speeds` :5630); Enlarge/Reduce
+ * `system.abilities.str.save.roll.mode` add ±1 (data/fields/advantage-mode-field.mjs:31-48 counts advantages and disadvantages).
+ * Change shape `{ key, value, type }` (V14: `system.changes`, the numeric `mode` became the string `type`, common/documents/active-effect.mjs:169-190).
+ */
+export function changesOf({ what, values={} }) {
+  const v = values;
+  switch ( what ) {
+    case "resistance": case "immunity": case "vulnerability": {
+      const trait = { resistance: "dr", immunity: "di", vulnerability: "dv" }[what];
+      return (v.types ?? []).map(t => ({ key: `system.traits.${trait}.value`, value: t, type: "add" }));
+    }
+    case "ac": return [{ key: "system.attributes.ac.bonus", value: String(v.bonus), type: "add" }];
+    case "acMin": return [{ key: "system.attributes.ac.min", value: String(v.value), type: "upgrade" }];
+    case "speed": {
+      const type = { add: "add", multiply: "multiply", override: "override", upgrade: "upgrade" }[v.op] ?? "add";
+      // A doubled or halved Speed is every speed: the movement multiplier (dnd5e 6.1.2 MovementField `multiplier` :5626, applied to
+      // each speed at :10371), as the book's Haste does.
+      if ( (type === "multiply") && ((v.movement ?? "walk") === "walk") ) return [{ key: "system.attributes.movement.multiplier", value: String(v.value), type }];
+      return [{ key: `system.attributes.movement.speeds.${v.movement ?? "walk"}`, value: String(v.value), type }];
+    }
+    case "saveMode": return (v.abilities ?? []).map(a => ({ key: `system.abilities.${a}.save.roll.mode`, value: String(v.mode ?? 1), type: "add" }));
+    default: return [];
+  }
 }
 
 /**
@@ -329,6 +384,30 @@ export function itemDataFrom(fields, { description="", randomId, statusName=s =>
       activity.effects = [{ _id: effectId, ...((a.kind === "save") ? { onSave: false } : {}) }];
     }
     system.activities = { [id]: activity };
+  }
+  // Buffs the GM kept, for a text with no activity of its own: one effect, applied by a utility activity (Shield of Faith's shape,
+  // SRD 5.2 `spells24/1st-level/shield-of-faith.yml`) — or by a healing activity of Temporary Hit Points (False Life's shape,
+  // `healing.types: ["temphp"]`, activity/heal-data.mjs:19) when the text grants some. On oneself for a "Self" range (target
+  // `affects.type: "self"`), else on one creature. DAS · Core applies the activity's effects (adapter/usage.mjs, utility and heal plans).
+  const buffs = (a.kind === "none") ? (fields.buffs ?? []).filter(b => b.apply) : [];
+  if ( buffs.length ) {
+    const id = randomId();
+    const temp = buffs.find(b => b.what === "tempHp");
+    const changes = buffs.flatMap(b => changesOf(b));
+    const self = isSpell && (system.range?.units === "self");
+    const activity = { _id: id, type: temp ? "heal" : "utility", sort: 0, activation: { type: isSpell ? system.activation.type : "action", value: null, override: false },
+      target: { template: template ?? { type: "", units: "", count: "", contiguous: false }, affects: { type: self ? "self" : "creature", count: self ? "" : "1", choice: false, special: "" },
+        override: true, prompt: !self }, effects: [] };
+    if ( temp ) activity.healing = { ...damagePart({ formula: temp.values.formula, type: "temphp" }) };
+    if ( changes.length ) {
+      const effectId = randomId();
+      const d = fields.duration ?? {};
+      const seconds = (SECONDS[d.units] && Number(d.value)) ? SECONDS[d.units] * Number(d.value) : null;
+      effects.push({ _id: effectId, name: String(fields.name ?? "").trim(), transfer: false, disabled: false, statuses: [],
+        ...(seconds ? { duration: { value: seconds, units: "seconds" } } : {}), system: { changes } });
+      activity.effects = [{ _id: effectId }];
+    }
+    system.activities = { ...(system.activities ?? {}), [id]: activity };
   }
   return { type, name: String(fields.name ?? "").trim(), system, effects };
 }
