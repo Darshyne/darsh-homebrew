@@ -228,8 +228,16 @@ Hooks.once("ready", () => {
         Object.assign(app.paste, { text, language, nature });
         await app.render();
         app.element.querySelector("[data-action=\"read\"]")?.click();
-        await new Promise(resolve => setTimeout(resolve, 300));
-        return { id: app.id, step: app.paste.step, texte: app.element?.innerText ?? null };
+        // The review screen renders after the reading: wait for it (up to 3 s), not a fixed delay.
+        for ( let i = 0; (i < 30) && !app.element?.querySelector(".dhb-review"); i++ ) await new Promise(resolve => setTimeout(resolve, 100));
+        await new Promise(resolve => setTimeout(resolve, 100));
+        // `groupes`: the lines of each group of the summary (automated, sheet, manual, unread); `peint`: the painted pieces per group.
+        const groups = ["automated", "sheet", "manual", "unread"];
+        const lines = g => [...(app.element?.querySelectorAll(`.dhb-sum-${g} li`) ?? [])].map(li => li.innerText);
+        const painted = g => app.element?.querySelectorAll(`.dhb-pasted .dhb-paint-${g}`).length ?? 0;
+        return { id: app.id, step: app.paste.step, texte: app.element?.innerText ?? null,
+          groupes: Object.fromEntries(groups.map(g => [g, lines(g)])), peint: Object.fromEntries(groups.map(g => [g, painted(g)])),
+          bloque: app.element?.querySelector(".dhb-blocked-reason")?.innerText ?? null };
       },
       /** Opens the creator on a creation with its draft read, and returns its text. */
       brouillonFenetre: async ({ identifier }) => {
