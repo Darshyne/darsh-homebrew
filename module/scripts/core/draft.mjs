@@ -26,7 +26,7 @@ export const STATUS_VIEWS = Object.freeze(["automated", "partial", "notAutomated
 
 /** The warnings a reading can carry. */
 export const WARNING_CODES = Object.freeze(["duplicateLabels", "labelInSentence", "brokenSentences", "unfinished", "rulesEnglishOnly", "creatureNotRead",
-  "repaired", "metresConverted"]);
+  "repaired", "metresConverted", "severalItems"]);
 
 /** The languages a reading names, the markups it can find, and which text of an item was read. */
 export const LANGUAGES = Object.freeze(["en", "fr", "unknown"]);

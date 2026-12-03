@@ -42,7 +42,7 @@ export const PASTE_NATURE_KEYS = Object.freeze(Object.keys(PASTE_NATURES));
 export const NOTE_CODES = Object.freeze(["natureUnsure", "metres", "upcastKept", "upcastPartial", "statusGuessed", "creature", "weaponAttack"]);
 
 /** The lines `scalingLine` can give the review screen (keys under `DHB.Coller.Montee.`). */
-export const SCALING_LINES = Object.freeze(["cantrip", "slot", "slotEvery", "slotTargets", "slotTargetsEvery", "slotProjectiles", "slotProjectilesEvery",
+export const SCALING_LINES = Object.freeze(["cantrip", "cantripDie", "slot", "slotEvery", "slotTargets", "slotTargetsEvery", "slotProjectiles", "slotProjectilesEvery",
   "slotArea", "slotAreaEvery", "slotDuration", "slotDurationEvery"]);
 
 /**
@@ -62,6 +62,8 @@ export function levelFormula(start, step, above, every=1) {
  */
 export function scalingLine(scaling) {
   const s = scaling ?? {};
+  if ( (s.mode === "cantrip") && s.dice ) return ["cantripDie", {}];
+  if ( (s.mode === "cantrip") && s.formulas?.length ) return ["cantrip", { formula: s.formulas.join(" / ") }];
   if ( s.mode === "cantrip" ) return ["cantrip", { formula: s.formula }];
   const every = (s.every > 1) ? { every: s.every } : {};
   const key = suffix => `${suffix}${(s.every > 1) ? "Every" : ""}`;
@@ -185,7 +187,12 @@ export function fieldsFrom(reading, { nature=null }={}) {
     if ( up.what === "duration" ) return fields.duration?.units === up.units;
     return true;
   };
-  if ( statements.cantripScaling ) { fields.scaling = { mode: "cantrip", formula: statements.cantripScaling.formula }; marks.scaling = "read"; }
+  if ( statements.cantripScaling ) {
+    const { dice, formulas, all } = statements.cantripScaling;
+    // Two tracks (DAS · Core §614): one die of its own per part, or one formula per part.
+    fields.scaling = { mode: "cantrip", formula: statements.cantripScaling.formula, ...(dice ? { dice } : {}), ...(formulas ? { formulas } : {}), ...(all ? { all } : {}) };
+    marks.scaling = "read";
+  }
   else if ( holds(upcast) ) {
     const { what, formula, above, every=1, all=false, noun, step, base, size, value, units } = upcast;
     const kept = { damage: { formula, all }, healing: { formula }, count: { noun, step, base: base ?? null }, area: { size }, duration: { value, units } }[what];
@@ -299,7 +306,8 @@ function damagePart({ formula, type }, scaling=null) {
   const dice = parseDice(formula);
   const part = { number: dice.number, denomination: dice.denomination, bonus: dice.bonus, types: type ? [type] : [],
     custom: { enabled: false, formula: "" }, scaling: { mode: "", number: null, formula: "" } };
-  if ( scaling ) {
+  if ( scaling?.dice ) part.scaling = { mode: "whole", number: scaling.dice, formula: "" };
+  else if ( scaling ) {
     const step = parseDice(scaling.formula);
     // "half": every other step (shared/damage-field.mjs:111-114), for "every two slot levels".
     const mode = (scaling.every === 2) ? "half" : "whole";
@@ -374,7 +382,8 @@ export function itemDataFrom(fields, { description="", randomId, statusName=s =>
     const dice = ["slot", "cantrip"].includes(fields.scaling?.mode) && ((fields.scaling.mode === "cantrip") || (fields.scaling.what === "damage"));
     const scaling = dice ? fields.scaling : null;
     // "Both types of damage increase": every part scales; otherwise the first.
-    const parts = (a.damage ?? []).map((d, i) => damagePart(d, ((i === 0) || scaling?.all) ? scaling : null));
+    const parts = (a.damage ?? []).map((d, i) => damagePart(d, ((i === 0) || scaling?.all)
+      ? (scaling?.formulas ? { ...scaling, formula: scaling.formulas[i] ?? scaling.formula } : scaling) : null));
     const activity = { _id: id, type: a.kind, sort: 0, activation: { type: isSpell ? system.activation.type : "action", value: null, override: false } };
     if ( !isSpell && template ) activity.target = { template, affects: { type: "creature", count: "", choice: false, special: "" }, override: false, prompt: true };
     if ( a.kind === "save" ) {
