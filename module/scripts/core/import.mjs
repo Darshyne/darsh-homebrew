@@ -209,8 +209,16 @@ export function fieldsFrom(reading, { nature=null }={}) {
   // whom the effect falls on would be a guess. Ticked when read word for word; the GM can untick each one.
   fields.buffs = (kind === "none") ? buffsOf(reading) : [];
   if ( fields.buffs.length ) marks.buffs = fields.buffs.every(b => b.apply) ? "read" : "guess";
+  // A proposed rule that rides on an effect of the item (`via: "effect"`: a repeated save, Advantage against the bearer, damage at
+  // its turn…) needs the activity to apply one: `itemDataFrom` adds a plain effect when no condition or buff gives one.
+  fields.carrier = (reading?.mechanics ?? []).some(m => (m.support === "recipe") && !m.covered && CARRIED.has(m.recipe)
+    && ((m.recipe !== "attackModifier") || (m.recipeValues?.carrier === "effect")));
   return { fields, marks, notes };
 }
+
+/** DAS · Core recipes whose rule is declared `via: "effect"` (core/recipes.mjs): they act only on a creature bearing an effect of the
+ * item. Not `moveDamage`: with no effect of the item, it marks the creature hit itself (`markOnHit`). */
+const CARRIED = new Set(["attackModifier", "bearerAttackModifier", "repeatSave", "endsOnDamage", "turnDamage"]);
 
 /** The effect statements of a reading that `itemDataFrom` can build. */
 export const BUFF_KINDS = Object.freeze(["resistance", "immunity", "vulnerability", "ac", "acMin", "speed", "saveMode", "tempHp"]);
@@ -229,6 +237,13 @@ function buffsOf(reading) {
 
 /** One second, one minute… in seconds: an effect's duration (V14 ActiveEffect `duration { value, units: "seconds" }`). */
 const SECONDS = { round: 6, minute: 60, hour: 3600, day: 86400 };
+
+/** An effect's duration in seconds, from the spell's (`{}` when it has none in rounds, minutes, hours or days). */
+function durationOf(fields) {
+  const d = fields.duration ?? {};
+  const seconds = (SECONDS[d.units] && Number(d.value)) ? SECONDS[d.units] * Number(d.value) : null;
+  return seconds ? { duration: { value: seconds, units: "seconds" } } : {};
+}
 
 /**
  * The changes of one buff, as dnd5e 6 writes them in its own spells (SRD 5.2 sources, `packs/_source/spells24`): Protection from Energy
@@ -383,6 +398,13 @@ export function itemDataFrom(fields, { description="", randomId, statusName=s =>
       effects.push({ _id: effectId, name: statusName(fields.status.status), statuses: [fields.status.status], transfer: false, disabled: false });
       activity.effects = [{ _id: effectId, ...((a.kind === "save") ? { onSave: false } : {}) }];
     }
+    // No condition to carry the rules that ride on an effect (Faerie Fire's shape: an effect named after the spell, applied on a
+    // failed save or a hit, for the spell's duration): the effect alone, changing nothing by itself.
+    else if ( fields.carrier && ["save", "attack"].includes(a.kind) ) {
+      const effectId = randomId();
+      effects.push({ _id: effectId, name: String(fields.name ?? "").trim(), statuses: [], transfer: false, disabled: false, ...durationOf(fields) });
+      activity.effects = [{ _id: effectId, ...((a.kind === "save") ? { onSave: false } : {}) }];
+    }
     system.activities = { [id]: activity };
   }
   // Buffs the GM kept, for a text with no activity of its own: one effect, applied by a utility activity (Shield of Faith's shape,
@@ -390,7 +412,7 @@ export function itemDataFrom(fields, { description="", randomId, statusName=s =>
   // `healing.types: ["temphp"]`, activity/heal-data.mjs:19) when the text grants some. On oneself for a "Self" range (target
   // `affects.type: "self"`), else on one creature. DAS · Core applies the activity's effects (adapter/usage.mjs, utility and heal plans).
   const buffs = (a.kind === "none") ? (fields.buffs ?? []).filter(b => b.apply) : [];
-  if ( buffs.length ) {
+  if ( buffs.length || ((a.kind === "none") && fields.carrier) ) {
     const id = randomId();
     const temp = buffs.find(b => b.what === "tempHp");
     const changes = buffs.flatMap(b => changesOf(b));
@@ -399,12 +421,10 @@ export function itemDataFrom(fields, { description="", randomId, statusName=s =>
       target: { template: template ?? { type: "", units: "", count: "", contiguous: false }, affects: { type: self ? "self" : "creature", count: self ? "" : "1", choice: false, special: "" },
         override: true, prompt: !self }, effects: [] };
     if ( temp ) activity.healing = { ...damagePart({ formula: temp.values.formula, type: "temphp" }) };
-    if ( changes.length ) {
+    if ( changes.length || fields.carrier ) {
       const effectId = randomId();
-      const d = fields.duration ?? {};
-      const seconds = (SECONDS[d.units] && Number(d.value)) ? SECONDS[d.units] * Number(d.value) : null;
       effects.push({ _id: effectId, name: String(fields.name ?? "").trim(), transfer: false, disabled: false, statuses: [],
-        ...(seconds ? { duration: { value: seconds, units: "seconds" } } : {}), system: { changes } });
+        ...durationOf(fields), ...(changes.length ? { system: { changes } } : {}) });
       activity.effects = [{ _id: effectId }];
     }
     system.activities = { ...(system.activities ?? {}), [id]: activity };

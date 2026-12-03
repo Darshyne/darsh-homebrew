@@ -85,3 +85,29 @@ describe("family 2: buffs built as dnd5e effects", () => {
     expect(summaryOf(reading, draft, fields, { catalogue: RECIPES }).manual.map(l => [l.kind, l.reason])).toContainEqual(["activeEffect", "notOnSheet"]);
   });
 });
+
+describe("family 3: rules riding on an effect get one to ride on", () => {
+  it("a save with no condition gets a plain effect named after the spell when a rule rides on it", () => {
+    const { fields, item } = pasted(spell("The target makes a Wisdom saving throw. On a failed save, the target is outlined in light. Attack rolls against the target have Advantage if the attacker can see it.",
+      { range: "60 feet", duration: "Concentration, up to 1 minute" }));
+    expect(fields.carrier).toBe(true);
+    const [activity] = Object.values(item.system.activities);
+    expect(activity.type).toBe("save");
+    expect(item.effects).toEqual([expect.objectContaining({ name: "Ember Mantle", statuses: [], duration: { value: 60, units: "seconds" } })]);
+    expect(activity.effects).toEqual([{ _id: item.effects[0]._id, onSave: false }]);
+  });
+  it("a condition the GM keeps carries the rules itself: no second effect", () => {
+    const { fields, item } = pasted(spell("The target makes a Wisdom saving throw. On a failed save, it has the Stunned condition. A stunned target can make a Wisdom saving throw at the end of each of its turns, ending the effect on itself on a success.",
+      { range: "60 feet", duration: "1 minute" }));
+    fields.status.apply = true;
+    const data = itemDataFrom(fields, { description: "", randomId });
+    expect(data.effects.map(e => e.statuses)).toEqual([["stunned"]]);
+  });
+  it("a Self spell whose rule rides on the caster's effect gets a utility activity on oneself", () => {
+    const { item } = pasted(spell("For the duration, any creature has Disadvantage on attack rolls against you."));
+    const [activity] = Object.values(item.system.activities);
+    expect(activity).toMatchObject({ type: "utility", target: { affects: { type: "self" } } });
+    expect(item.effects).toHaveLength(1);
+    expect(item.effects[0].system).toBeUndefined();
+  });
+});
