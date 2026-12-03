@@ -218,13 +218,14 @@ export function fieldsFrom(reading, { nature=null }={}) {
   // A proposed rule that rides on an effect of the item (`via: "effect"`: a repeated save, Advantage against the bearer, damage at
   // its turn…) needs the activity to apply one: `itemDataFrom` adds a plain effect when no condition or buff gives one.
   fields.carrier = (reading?.mechanics ?? []).some(m => (m.support === "recipe") && !m.covered && CARRIED.has(m.recipe)
-    && ((m.recipe !== "attackModifier") || (m.recipeValues?.carrier === "effect")));
+    && ((m.recipe !== "attackModifier") || (m.recipeValues?.carrier === "effect"))
+    && ((m.recipe !== "light") || (m.recipeValues?.on === "effect")));
   return { fields, marks, notes };
 }
 
 /** DAS · Core recipes whose rule is declared `via: "effect"` (core/recipes.mjs): they act only on a creature bearing an effect of the
  * item. Not `moveDamage`: with no effect of the item, it marks the creature hit itself (`markOnHit`). */
-const CARRIED = new Set(["attackModifier", "bearerAttackModifier", "repeatSave", "endsOnDamage", "turnDamage"]);
+const CARRIED = new Set(["attackModifier", "bearerAttackModifier", "repeatSave", "endsOnDamage", "turnDamage", "light"]);
 
 /** The effect statements of a reading that `itemDataFrom` can build. */
 export const BUFF_KINDS = Object.freeze(["resistance", "immunity", "vulnerability", "ac", "acMin", "speed", "saveMode", "tempHp"]);

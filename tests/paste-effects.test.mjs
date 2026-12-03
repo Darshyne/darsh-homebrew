@@ -111,3 +111,14 @@ describe("family 3: rules riding on an effect get one to ride on", () => {
     expect(item.effects[0].system).toBeUndefined();
   });
 });
+
+describe("family 5: a light shed by the bearer of the item's effect", () => {
+  it("gets a plain effect to shine from; light filling the area needs none", () => {
+    const lit = pasted(spell("The target makes a Dexterity saving throw. On a failed save, the smouldering target sheds Dim Light in a 10-foot radius.",
+      { range: "60 feet", duration: "1 minute" }));
+    expect(lit.fields.carrier).toBe(true);
+    expect(lit.item.effects).toEqual([expect.objectContaining({ name: "Ember Mantle", statuses: [] })]);
+    const dark = pasted(spell("A 10-foot-radius Sphere of magical Darkness spreads from a point within range.", { range: "60 feet", duration: "10 minutes" }));
+    expect(dark.fields.carrier).toBe(false);
+  });
+});
