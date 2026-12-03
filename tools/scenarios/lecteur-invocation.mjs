@@ -35,13 +35,16 @@ export default {
   name: "homebrew — a pasted summoning spell creates its creature and a summon activity for it",
 
   async run(ctx) {
+    // The connector waits 8 s at most (its maximum): a longer call (creating the creature) is asked for again by its `callId`.
     const hb = async (fn, args={}) => {
-      const r = await ctx.call("call-module-api", { moduleId: "darsh-homebrew", fn, args, waitMs: 15000 });
+      let r = await ctx.call("call-module-api", { moduleId: "darsh-homebrew", fn, args, waitMs: 8000 });
+      for ( let i = 0; !r.settled && r.callId && (i < 5); i++ ) r = await ctx.call("call-module-api", { callId: r.callId, waitMs: 8000 });
       if ( !r.settled ) throw new Error(`darsh-homebrew.${fn}: no answer`);
       return r.result;
     };
-    const read = await hb("collerLire", { text: TEXT }).catch(() => undefined);
-    if ( !read?.fields?.summon ) { ctx.log("this engine does not cut embedded stat blocks: not applicable"); return; }
+    const read = await hb("collerLire", { text: TEXT });
+    if ( !read?.fields || !("summon" in read.fields) ) { ctx.log("this engine does not cut embedded stat blocks: not applicable"); return; }
+    if ( !ctx.expect(!!read.fields.summon, "the stat block is found and kept") ) return;
     const clean = async () => {
       await hb("retirer", { identifier: ID, deleteItem: true }).catch(() => {});
       await hb("creatureRetirer", { identifier: CREATURE, deleteActor: true }).catch(() => {});
