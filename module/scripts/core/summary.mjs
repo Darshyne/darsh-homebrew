@@ -31,7 +31,9 @@ const ON_SHEET = {
   duration: f => f.nature === "spell",
   concentration: f => !!f.concentration,
   upcast: f => ["slot", "cantrip"].includes(f.scaling?.mode),
-  cantripScaling: f => f.scaling?.mode === "cantrip"
+  cantripScaling: f => f.scaling?.mode === "cantrip",
+  // A summoning spell's creature growth: the summon activity's bonuses, when the creature is kept.
+  summonScaling: f => !!f.summon?.apply
 };
 
 const list = v => [v ?? []].flat();

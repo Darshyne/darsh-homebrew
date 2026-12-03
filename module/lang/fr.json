@@ -422,6 +422,7 @@
   "DHB.Coller.Champ.scaling": "Montée en niveau",
   "DHB.Coller.Champ.status": "État",
   "DHB.Coller.Champ.buffs": "Effets",
+  "DHB.Coller.Champ.summon": "Créature invoquée",
   "DHB.Coller.Effet.resistance": "Résistance aux dégâts {types}",
   "DHB.Coller.Effet.immunity": "Immunité aux dégâts {types}",
   "DHB.Coller.Effet.vulnerability": "Vulnérabilité aux dégâts {types}",

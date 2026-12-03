@@ -10,9 +10,12 @@ import { draftFrom, recipesOf, sourceOf } from "../core/draft.mjs";
 import { sourceChanged, suggestIdentifier } from "../core/creations.mjs";
 import { fieldsFrom, itemDataFrom, descriptionOf, markedText, PASTE_NATURES, PASTE_NATURE_KEYS } from "../core/import.mjs";
 import { summaryOf } from "../core/summary.mjs";
-import { readStore, creationOf } from "../adapter/store.mjs";
+import { readStore, readCreatures, creationOf } from "../adapter/store.mjs";
+import { log } from "../shared.mjs";
 import * as engine from "../adapter/engine.mjs";
 import { createCreation, saveAutomation } from "./workshop.mjs";
+import { readCreatureText, createCreature } from "./creatures.mjs";
+import { withCreatureIdentifier } from "../core/creature.mjs";
 
 /** The identifier of the creation this item carries (a copy on a sheet included), or null. */
 export function creationIdOf(item) {
@@ -88,11 +91,35 @@ function statusName(status) {
 export async function createFromText({ reading, fields, identifier=null, img="", override=false }) {
   // The body only: not the header, nor the metadata a page prints after it ("Classes: …", `body.end` of DAS · Core's reader).
   const body = String(reading?.text ?? "").slice(reading?.body?.start ?? 0, reading?.body?.end ?? undefined);
-  const data = itemDataFrom(fields, { description: descriptionOf(body), randomId: () => foundry.utils.randomID(), statusName });
+  const summon = await summonedCreature(fields);
+  const data = itemDataFrom(summon ? { ...fields, summon: { ...fields.summon, uuid: summon } } : fields,
+    { description: descriptionOf(body), randomId: () => foundry.utils.randomID(), statusName });
   const type = data.type;
   const nature = PASTE_NATURE_KEYS.find(n => PASTE_NATURES[n].type === type) ?? "feat";
   const artwork = img || (Item.implementation.getDefaultArtwork?.({ type })?.img ?? "");
   return createCreation({ data, nature, name: data.name, img: artwork, identifier: identifier ?? suggestIdentifier(data.name), override, base: null });
+}
+
+/**
+ * §612 of DAS · Core: the creature a pasted summoning spell prints, kept by the GM — created from its stat block in the creature
+ * compendium (as a pasted creature is), or the one already created under the same identifier. Its actor's uuid, or null (no
+ * block, not kept, DAS · Core cannot read stat blocks, or the creation was refused: the spell is created without its summon).
+ */
+async function summonedCreature(fields) {
+  if ( !fields?.summon?.apply || !fields.summon.text ) return null;
+  try {
+    const read = readCreatureText(fields.summon.text, { language: "en" });
+    if ( !read ) return null;
+    const identifier = suggestIdentifier(read.fields.name || fields.summon.name);
+    const known = readCreatures().entries[identifier];
+    if ( known?.uuid && await fromUuid(known.uuid) ) return known.uuid;
+    const { actor } = await createCreature({ reading: read.reading, fields: withCreatureIdentifier(read.fields, identifier), spells: read.spells });
+    return actor?.uuid ?? null;
+  }
+  catch ( err ) {
+    log.warn("paste: the summoned creature could not be created", err);
+    return null;
+  }
 }
 
 /**

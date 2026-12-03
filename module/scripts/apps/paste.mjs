@@ -210,6 +210,8 @@ export class PasteWindow extends ApplicationV2 {
     }
     // Effects built from the text (Resistance, AC, Speed…), each ticked or not.
     if ( f.buffs?.length ) rows.push(this.#field("buffs", f.buffs.map((b, i) => `<label class="dhb-buff">${check(`buffs.${i}.apply`, b.apply)} ${escape(buffLabel(b))}</label>`).join("<br>")));
+    // A creature embedded in a summon spell: created from its stat block and summoned by the item's summon activity.
+    if ( f.summon ) rows.push(this.#field("summon", `<label>${check("summon.apply", f.summon.apply)} ${escape(f.summon.name)}</label>`, { mark: s.result.marks.summon }));
     if ( f.status ) rows.push(this.#field("status", `<label>${check("status.apply", f.status.apply)} ${escape(loc("Coller.Etat", { status: labelOf(CONFIG.DND5E.conditionTypes?.[f.status.status]) || f.status.status }))}</label>`));
 
     const blocked = this.blockers.length > 0;

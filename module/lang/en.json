@@ -422,6 +422,7 @@
   "DHB.Coller.Champ.scaling": "Scaling",
   "DHB.Coller.Champ.status": "Condition",
   "DHB.Coller.Champ.buffs": "Effects",
+  "DHB.Coller.Champ.summon": "Summoned creature",
   "DHB.Coller.Effet.resistance": "Resistance to {types} damage",
   "DHB.Coller.Effet.immunity": "Immunity to {types} damage",
   "DHB.Coller.Effet.vulnerability": "Vulnerability to {types} damage",

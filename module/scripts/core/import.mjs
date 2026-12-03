@@ -209,6 +209,12 @@ export function fieldsFrom(reading, { nature=null }={}) {
   // whom the effect falls on would be a guess. Ticked when read word for word; the GM can untick each one.
   fields.buffs = (kind === "none") ? buffsOf(reading) : [];
   if ( fields.buffs.length ) marks.buffs = fields.buffs.every(b => b.apply) ? "read" : "guess";
+  // §612 of DAS · Core: a summoning spell printed with its creature's stat block. Kept, the creature is created from the block in the
+  // creature compendium (runtime/reader.mjs) and the spell gets a summon activity for it (`summon.uuid`, set at creation).
+  const block = reading?.statBlock;
+  const scaling = (reading?.mechanics ?? []).find(m => m.kind === "summonScaling")?.values ?? {};
+  fields.summon = block ? { apply: true, name: block.name, text: block.text, scaling: { ...scaling }, uuid: null } : null;
+  if ( block ) marks.summon = "read";
   // A proposed rule that rides on an effect of the item (`via: "effect"`: a repeated save, Advantage against the bearer, damage at
   // its turn…) needs the activity to apply one: `itemDataFrom` adds a plain effect when no condition or buff gives one.
   fields.carrier = (reading?.mechanics ?? []).some(m => (m.support === "recipe") && !m.covered && CARRIED.has(m.recipe)
@@ -428,6 +434,19 @@ export function itemDataFrom(fields, { description="", randomId, statusName=s =>
       activity.effects = [{ _id: effectId }];
     }
     system.activities = { ...(system.activities ?? {}), [id]: activity };
+  }
+  // The summoned creature (dnd5e's summon activity, data/activity/summon-data.mjs): one profile, the actor created from the block;
+  // what grows with the spell's level as bonuses of `@item.level`, the caster's attack bonus and save DC when the block says so.
+  if ( fields.summon?.apply && fields.summon.uuid ) {
+    const id = randomId();
+    const sc = fields.summon.scaling ?? {};
+    system.activities = { ...(system.activities ?? {}), [id]: { _id: id, type: "summon", sort: 0,
+      activation: { type: isSpell ? system.activation.type : "action", value: null, override: false },
+      bonuses: { ac: sc.ac ?? "", hd: "", hp: sc.hp ?? "", attackDamage: sc.attackDamage ?? "", saveDamage: sc.saveDamage ?? "", healing: "" },
+      creatureSizes: [], creatureTypes: [],
+      match: { ability: "", attacks: !!sc.matchAttacks, disposition: true, proficiency: false, saves: !!sc.matchSaves },
+      profiles: [{ _id: randomId(), count: "1", cr: "", level: { min: null, max: null }, name: "", types: [], uuid: fields.summon.uuid }],
+      summon: { mode: "", prompt: true } } };
   }
   return { type, name: String(fields.name ?? "").trim(), system, effects };
 }
