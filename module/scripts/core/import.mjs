@@ -161,14 +161,17 @@ export function fieldsFrom(reading, { nature=null }={}) {
   if ( ["save", "attack"].includes(kind) ) {
     // Not the damage of a sentence the reader read as another rule ("if the target willingly moves …, it takes 1d8 thunder
     // damage", damage at the start of each turn…): that damage is the rule's, not the hit's or the save's.
-    const ruled = (reading?.mechanics ?? []).filter(m => (m.support !== "native") && Number.isInteger(m.start) && Number.isInteger(m.end));
+    // Only a rule that carries damage of its own: a condition on a failed save ("…takes 4d8 damage and is knocked prone") does not
+    // take the save's damage away.
+    const ruled = (reading?.mechanics ?? []).filter(m => (m.support !== "native") && m.values?.formula && Number.isInteger(m.start) && Number.isInteger(m.end));
     const inRule = d => ruled.some(m => (d.start >= m.start) && (d.end <= m.end));
     fields.activity.damage = (statements.damage ?? []).filter(d => !inRule(d)).slice(0, 3).map(d => ({ formula: d.formula, type: d.type }));
     if ( fields.activity.damage.length ) marks.damage = "read";
   }
   const area = statements.areas?.[0] ?? null;
   fields.area = area ? { shape: area.shape, size: area.size, width: area.width ?? null, height: area.height ?? null } : null;
-  marks.area = area ? "read" : "default";
+  // An area read as the nearest dnd5e shape ("up to 30 feet long, 10 feet wide and 10 feet tall" → a Line): guessed.
+  marks.area = area ? (area.fit ? "guess" : "read") : "default";
   if ( area?.converted && !notes.includes("metres") ) notes.push("metres");
 
   // Scaling: what dnd5e's data can hold — dice of damage or healing, more targets or projectiles (the target count), a bigger area
@@ -201,10 +204,18 @@ export function fieldsFrom(reading, { nature=null }={}) {
   return { fields, marks, notes };
 }
 
+/**
+ * Metadata a page prints after a description — the classes or lists that have the spell, its source, its tags: not part of the
+ * item's description. Dropped from its end (DAS · Core's reader already sets them apart since `reading.trailer`).
+ */
+const TRAILING_METADATA = /^(?:Classes?|Subclasses?|Spell Lists?|Available For|Sources?|Tags?)\s*:/i;
+
 /** The description of the created item: the pasted body, one paragraph per line of the cleaned text, escaped. */
 export function descriptionOf(text) {
   const esc = s => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
-  return String(text ?? "").split("\n").map(p => p.trim()).filter(Boolean).map(p => `<p>${esc(p)}</p>`).join("");
+  const paragraphs = String(text ?? "").split("\n").map(p => p.trim()).filter(Boolean);
+  while ( (paragraphs.length > 1) && TRAILING_METADATA.test(paragraphs.at(-1)) ) paragraphs.pop();
+  return paragraphs.map(p => `<p>${esc(p)}</p>`).join("");
 }
 
 function damagePart({ formula, type }, scaling=null) {

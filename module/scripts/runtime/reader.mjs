@@ -9,6 +9,7 @@
 import { draftFrom, recipesOf, sourceOf } from "../core/draft.mjs";
 import { sourceChanged, suggestIdentifier } from "../core/creations.mjs";
 import { fieldsFrom, itemDataFrom, descriptionOf, markedText, PASTE_NATURES, PASTE_NATURE_KEYS } from "../core/import.mjs";
+import { summaryOf } from "../core/summary.mjs";
 import { readStore, creationOf } from "../adapter/store.mjs";
 import * as engine from "../adapter/engine.mjs";
 import { createCreation, saveAutomation } from "./workshop.mjs";
@@ -58,6 +59,14 @@ export function readPasted(text, { language=null, nature=null }={}) {
   return { reading, fields, marks, notes, pieces: markedText(reading), draft: draftFrom(reading, { catalogue: engine.recipes()?.list ?? {} }) };
 }
 
+/**
+ * The four-group summary of a pasted text read by `readPasted` (core/summary.mjs), for the fields as the GM corrected them.
+ * @returns {ReturnType<typeof summaryOf>}
+ */
+export function summaryOfPasted(result, fields) {
+  return summaryOf(result?.reading, result?.draft, fields ?? result?.fields, { catalogue: engine.recipes()?.list ?? {} });
+}
+
 /** A condition's name as dnd5e shows it, for the effect that applies it. */
 function statusName(status) {
   const entry = CONFIG.DND5E?.conditionTypes?.[status] ?? CONFIG.statusEffects?.find(s => s.id === status);
@@ -77,7 +86,8 @@ function statusName(status) {
  * @returns {Promise<Item>}
  */
 export async function createFromText({ reading, fields, identifier=null, img="", override=false }) {
-  const body = String(reading?.text ?? "").slice(reading?.body?.start ?? 0);
+  // The body only: not the header, nor the metadata a page prints after it ("Classes: …", `body.end` of DAS · Core's reader).
+  const body = String(reading?.text ?? "").slice(reading?.body?.start ?? 0, reading?.body?.end ?? undefined);
   const data = itemDataFrom(fields, { description: descriptionOf(body), randomId: () => foundry.utils.randomID(), statusName });
   const type = data.type;
   const nature = PASTE_NATURE_KEYS.find(n => PASTE_NATURES[n].type === type) ?? "feat";

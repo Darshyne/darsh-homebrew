@@ -14,8 +14,10 @@ import { homebrewPack } from "../adapter/compendium.mjs";
 import { readerSupported, statBlockSupported, rulesFor } from "../adapter/engine.mjs";
 import { knownState } from "../core/known.mjs";
 import { identityProblems } from "../runtime/workshop.mjs";
-import { readPasted, createFromText } from "../runtime/reader.mjs";
-import { draftPanel, readingFacts, readingWarnings } from "./reading-panel.mjs";
+import { readPasted, createFromText, summaryOfPasted } from "../runtime/reader.mjs";
+import { readingFacts, readingWarnings } from "./reading-panel.mjs";
+import { blockersOf, choicesOf } from "../core/summary.mjs";
+import { summaryBlock, paintedBlock } from "./paste-summary.mjs";
 import { Creator } from "./creator.mjs";
 import { lookUp, withVerdicts } from "../runtime/recognize.mjs";
 import { existingBlock, bindExisting, confirmDespiteExisting } from "./existing.mjs";
@@ -126,18 +128,22 @@ export class PasteWindow extends ApplicationV2 {
       <footer class="dhb-footer"><button type="button" data-action="read"><i class="fa-solid fa-book-open-reader"></i> ${escape(loc("Coller.Lire"))}</button></footer>`;
   }
 
-  /** A field of the review screen: its label, its mark (read, guessed, default) and its control. */
+  /** A field of the review screen: its label, its mark (read, guessed, default) and its control; marked when it blocks creating. */
   #field(key, control, { mark=null }={}) {
     const m = mark ?? this.paste.result.marks[key] ?? "default";
-    return `<div class="dhb-field dhb-review-field"><span class="dhb-label">${escape(loc(`Coller.Champ.${key}`))}
+    const faulty = (this.blockers ?? []).some(b => b.field === key);
+    return `<div class="dhb-field dhb-review-field${faulty ? " dhb-field-faulty" : ""}" data-review-field="${key}"><span class="dhb-label">${escape(loc(`Coller.Champ.${key}`))}
         <span class="dhb-mark dhb-mark-${m}">${escape(loc(`Coller.Marque.${m}`))}</span></span>${control}</div>`;
   }
 
   #review() {
     const s = this.paste;
-    const { reading, notes, pieces, draft } = s.result;
+    const { reading, notes, draft } = s.result;
     const f = s.fields;
-    const text = pieces.map(p => p.mark ? `<mark class="dhb-mark-${p.mark}">${escape(p.text)}</mark>` : escape(p.text)).join("").replaceAll("\n", "<br>");
+    // What blocks the Create button, worked out first: the faulty fields are marked as they are drawn.
+    const problems = identityProblems({ name: f.name, identifier: s.identifier, override: s.override });
+    this.blockers = blockersOf(problems, { pack: !!homebrewPack(), creature: reading.nature === "creature" });
+    const summary = summaryOfPasted(s.result, f);
     const input = (path, value, type="text", extra="") => `<input type="${type}" data-field="${path}" value="${escape(value ?? "")}" ${extra}>`;
     const check = (path, value) => `<input type="checkbox" data-field="${path}" ${value ? "checked" : ""}>`;
     const select = (path, options) => `<select data-field="${path}">${options}</select>`;
@@ -191,12 +197,13 @@ export class PasteWindow extends ApplicationV2 {
     }
     if ( f.status ) rows.push(this.#field("status", `<label>${check("status.apply", f.status.apply)} ${escape(loc("Coller.Etat", { status: labelOf(CONFIG.DND5E.conditionTypes?.[f.status.status]) || f.status.status }))}</label>`));
 
-    const problems = identityProblems({ name: f.name, identifier: s.identifier, override: s.override }).map(([key, data]) => loc(key, data));
-    const blocked = problems.length || !homebrewPack() || (reading.nature === "creature");
+    const blocked = this.blockers.length > 0;
+    const reasons = this.blockers.map(b => loc(b.key, b.data));
     this.existing = this.#existing();
     return `<div class="dhb-step dhb-review">
         ${this.#knownLine()}
         ${existingBlock(this.existing)}
+        ${summaryBlock(summary)}
         <div class="dhb-review-top">
           ${readingFacts(draft, { markup: true })}
           ${readingWarnings(draft)}
@@ -205,22 +212,18 @@ export class PasteWindow extends ApplicationV2 {
         <div class="dhb-review-columns">
           <section class="dhb-review-text">
             <h4>${escape(loc("Coller.Texte"))}</h4>
-            <p class="dhb-hint"><mark class="dhb-mark-read">${escape(loc("Coller.Marque.read"))}</mark> <mark class="dhb-mark-guess">${escape(loc("Coller.Marque.guess"))}</mark>
-              ${escape(loc("Coller.Legende"))}</p>
-            <div class="dhb-pasted">${text}</div>
+            ${paintedBlock(reading, summary)}
           </section>
           <section class="dhb-review-fields">
             <h4>${escape(loc("Coller.Champs"))}</h4>
-            ${rows.join("")}
-            ${problems.map(p => `<p class="dhb-error">${escape(p)}</p>`).join("")}
-            ${homebrewPack() ? "" : `<p class="dhb-warn">${escape(loc("Pack.Absent"))}</p>`}
+            <div class="dhb-review-grid">${rows.join("")}</div>
           </section>
         </div>
-        <details class="dhb-review-draft"><summary>${escape(loc("Coller.Brouillon"))}</summary>${draftPanel(draft)}</details>
       </div>
       <footer class="dhb-footer">
         <button type="button" data-action="back"><i class="fa-solid fa-arrow-left"></i> ${escape(loc("Bouton.Precedent"))}</button>
-        <button type="button" data-action="create" ${blocked ? "disabled" : ""}><i class="fa-solid fa-wand-magic-sparkles"></i> ${escape(loc("Coller.Creer"))}</button>
+        ${blocked ? `<p class="dhb-error dhb-blocked-reason"><i class="fa-solid fa-ban" inert></i> ${escape(loc("Coller.Bloque", { reasons: reasons.join(" · ") }))}</p>` : ""}
+        <button type="button" data-action="create" ${blocked ? `disabled title="${escape(reasons.join("\n"))}"` : ""}><i class="fa-solid fa-wand-magic-sparkles"></i> ${escape(loc("Coller.Creer"))}</button>
       </footer>`;
   }
 
@@ -233,6 +236,12 @@ export class PasteWindow extends ApplicationV2 {
     const s = this.paste;
     if ( el.dataset.state ) { s[el.dataset.state] = el.value; return; }
     if ( el.hasAttribute("data-state-img") ) { Object.assign(s, { img: el.value.trim(), imgTouched: true }); return this.render(); }
+    // A proposal ticked or unticked in the summary: what will be automated when the item is created.
+    if ( el.dataset.proposal !== undefined ) {
+      const p = s.result?.draft?.proposals.find(x => x.id === Number(el.dataset.proposal));
+      if ( p ) p.checked = el.checked;
+      return this.render();
+    }
     const path = el.dataset.field;
     if ( !path || !s.fields ) return;
     const value = (el.type === "checkbox") ? el.checked : ((el.type === "number") ? ((el.value === "") ? null : Number(el.value)) : el.value);
@@ -290,6 +299,7 @@ export class PasteWindow extends ApplicationV2 {
     }
     ui.notifications.info(loc("Coller.Cree", { name: item.name }));
     await this.close();
-    return Creator.open(s.identifier, { read: true });
+    // The creator reads the created item's text again; the GM's ticks here go with it.
+    return Creator.open(s.identifier, { read: true, choices: choicesOf(s.result.draft) });
   }
 }

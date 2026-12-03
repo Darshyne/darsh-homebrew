@@ -17,6 +17,7 @@ import { NATURES, identityProblems, identityNotices, createCreation, preview, sa
 import * as engine from "../adapter/engine.mjs";
 import { recipeBlock, catalogue, filterCatalogue, describeIssue } from "./automation-form.mjs";
 import { sourceOf } from "../core/draft.mjs";
+import { proposalKey } from "../core/summary.mjs";
 import { draftOfItem, sourceTextChanged } from "../runtime/reader.mjs";
 import { draftPanel } from "./reading-panel.mjs";
 import { lookUp, withVerdicts } from "../runtime/recognize.mjs";
@@ -69,19 +70,21 @@ export class Creator extends ApplicationV2 {
   };
 
   /** Ouvre le créateur ; une création déjà ouverte est ramenée au premier plan. */
-  static open(identifier=null, { read=false }={}) {
+  static open(identifier=null, { read=false, choices=null }={}) {
     if ( !game.user.isGM ) return ui.notifications.warn(loc("Refus.MJSeul"));
     if ( identifier ) {
       const open = foundry.applications.instances.get(`${MODULE_ID}-creator-${identifier}`);
       if ( open ) {
         open.bringToFront();
-        if ( read ) { open.pendingRead = true; open.render(); }
+        if ( read ) { open.pendingRead = true; open.pendingChoices = choices; open.render(); }
         return open;
       }
     }
     const app = new Creator({ identifier, id: `${MODULE_ID}-creator-${identifier ?? foundry.utils.randomID()}` });
     // Lot 4: read the item's text as soon as the item is there (a draft asked for from the verdict window, or after a paste).
     app.pendingRead = !!read && !!identifier;
+    // The ticks the GM gave in the paste window: kept by the reading the creator makes of the created item.
+    app.pendingChoices = choices;
     return app.render({ force: true });
   }
 
@@ -126,7 +129,8 @@ export class Creator extends ApplicationV2 {
     const item = this.draft.itemUuid ? await fromUuid(this.draft.itemUuid) : null;
     if ( this.pendingRead && item ) {
       this.pendingRead = false;
-      this.#read(item);
+      this.#read(item, { choices: this.pendingChoices });
+      this.pendingChoices = null;
     }
     // The text the saved draft was read from has changed: said, never re-read by itself.
     const textChanged = !!item && (this.draft.step === "automation") && !this.draft.reading && sourceTextChanged(this.draft.identifier, item);
@@ -337,7 +341,7 @@ export class Creator extends ApplicationV2 {
   }
 
   /** Reads the item's text and opens its draft: the proposals read word for word are set as recipes. Nothing is saved. */
-  #read(item) {
+  #read(item, { choices=null }={}) {
     const result = draftOfItem(item);
     if ( !result ) return ui.notifications.warn(loc("Lecture.MoteurAncien"));
     const s = this.draft;
@@ -346,7 +350,15 @@ export class Creator extends ApplicationV2 {
       if ( at >= 0 ) s.recipes.splice(at, 1);
     }
     s.reading = { ...result, applied: {} };
-    for ( const p of result.draft.proposals ) if ( p.checked ) p.checked = this.#applyProposal(p);
+    // `choices` (a paste window's ticks): what the GM unticked there stays unticked, what the GM ticked is set.
+    const ticked = new Set(choices?.ticked ?? []);
+    const unticked = new Set(choices?.unticked ?? []);
+    for ( const p of result.draft.proposals ) {
+      const key = proposalKey(p);
+      if ( unticked.has(key) ) p.checked = false;
+      else if ( ticked.has(key) ) p.checked = true;
+      if ( p.checked ) p.checked = this.#applyProposal(p);
+    }
     s.saved = false;
   }
 

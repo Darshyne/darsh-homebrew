@@ -69,7 +69,9 @@ describe("a draft: what the reader proposed, as recipes the GM ticks", () => {
     const moon = draft("moonbeam");
     expect(moon.gaps).toContainEqual({ gap: "engineOnly", kind: "movableZone", key: "movable", fragment: "move the Cylinder up to 60 feet" });
     const gust = draft("gust-of-wind");
-    expect(gust.gaps.find(g => g.gap === "noBrick")).toMatchObject({ kind: "laterTurnsAction", key: null });
+    expect(gust.gaps.filter(g => g.gap === "noBrick")).toContainEqual(expect.objectContaining({ kind: "laterTurnsAction", key: null }));
+    // Since DAS · Core reads light changes: the flames it puts out are said, not silent.
+    expect(gust.gaps.filter(g => g.gap === "noBrick").map(g => g.kind)).toContain("lightChange");
     const odd = draftFrom(readText({ html: "<p>The target takes 2d6 Fire damage if it willingly moves. Its shadow turns blue while it can't sing.</p>" }), { catalogue: RECIPES });
     // DAS · Core §594: the willing move has its recipe now — a proposal, no longer a gap.
     expect(odd.gaps.map(g => g.kind)).toEqual([]);
