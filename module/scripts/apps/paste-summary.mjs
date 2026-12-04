@@ -10,7 +10,7 @@ import * as engine from "../adapter/engine.mjs";
 const ICONS = { automated: "fa-wand-magic-sparkles", sheet: "fa-file-lines", manual: "fa-hand", unread: "fa-circle-question" };
 
 /** DAS · Core's name for a mechanic, or its code when this DAS · Core has no label for it. */
-function mechanicLabel(kind) {
+export function mechanicLabel(kind) {
   const key = `DND5ECOMBAT.Lecture.Mecanique.${kind}`;
   return game.i18n.has(key) ? game.i18n.localize(key) : kind;
 }
@@ -66,15 +66,17 @@ function nativeLine(kind, v={}) {
 }
 
 /**
- * The four groups, with the count header on top.
+ * The four groups, with the count header on top (`head: false`: without it, when the window shows `countLine` elsewhere).
  * @param {ReturnType<import("../core/summary.mjs").summaryOf>} summary
+ * @param {{head?: boolean, rule?: string|null}} [options]  `rule` (default: `summary.rule`): the identifier of a rule DAS already
+ *   has, which automates the item instead of the proposals (shown, not applied)
  * @returns {string} HTML
  */
-export function summaryBlock(summary) {
+export function summaryBlock(summary, { head=true, rule=summary?.rule ?? null }={}) {
   const c = summary.counts;
   const lines = {
-    automated: summary.automated.map(a => `<li class="dhb-sum-line dhb-proposal-${a.state}">
-        <label><input type="checkbox" data-proposal="${a.proposal}" ${a.checked ? "checked" : ""}>
+    automated: summary.automated.map(a => `<li class="dhb-sum-line dhb-proposal-${a.state}${rule ? " dhb-proposal-off" : ""}">
+        <label><input type="checkbox" data-proposal="${a.proposal}" ${(a.checked && !rule) ? "checked" : ""} ${rule ? "disabled" : ""}>
           <strong>${escape(engineLoc(`Recette.${a.type}.Nom`))}</strong>${optionTag(a.option)}
           <span class="dhb-proposal-state">${escape(loc(`Lecture.Etat.${a.state}`))}${a.reason ? ` — ${escape(loc(`Lecture.Raison.${a.reason}`))}` : ""}</span></label>
         ${valuesLine(a.type, a.values) ? `<span class="dhb-sum-values">${escape(valuesLine(a.type, a.values))}</span>` : ""}
@@ -87,21 +89,35 @@ export function summaryBlock(summary) {
     unread: summary.unread.map(u => `<li class="dhb-sum-line">${quote(u.fragment)}</li>`)
   };
   const groups = SUMMARY_GROUPS.map(g => `<section class="dhb-sum-group dhb-sum-${g}">
-      <h5><i class="fa-solid ${ICONS[g]}" inert></i> ${escape(loc(`Coller.Groupe.${g}`))} <span class="dhb-sum-count">${(g === "automated") ? `${c.automated}/${c.proposed}` : c[g]}</span></h5>
+      <h5><i class="fa-solid ${ICONS[g]}" inert></i> ${escape(loc(`Coller.Groupe.${g}`))} <span class="dhb-sum-count">${(g === "automated") ? (rule ? escape(loc("Coller.RegleCompte")) : `${c.automated}/${c.proposed}`) : c[g]}</span></h5>
+      ${(g === "automated") && rule ? `<p class="dhb-rule-note"><i class="fa-solid fa-circle-check" inert></i> ${escape(loc("Coller.RegleExistante", { id: rule }))}</p>` : ""}
       ${lines[g].length ? `<ul>${lines[g].join("")}</ul>` : `<p class="dhb-hint">${escape(loc(`Coller.GroupeVide.${g}`))}</p>`}
-      ${(g === "automated") && lines[g].length ? `<p class="dhb-hint">${escape(loc("Coller.CocherAide"))}</p>` : ""}
+      ${(g === "automated") && lines[g].length && !rule ? `<p class="dhb-hint">${escape(loc("Coller.CocherAide"))}</p>` : ""}
       ${(g === "automated") && summary.automated.some(a => a.option) ? `<p class="dhb-hint">${escape(loc("Coller.OptionsAide"))}</p>` : ""}
     </section>`).join("");
   return `<section class="dhb-summary">
-      <h4 class="dhb-sum-head">${escape(loc("Coller.Bilan", { automated: c.automated, sheet: c.sheet, manual: c.manual, unread: c.unread }))}</h4>
+      ${head ? countLine(summary) : ""}
       <div class="dhb-sum-groups">${groups}</div>
     </section>`;
 }
 
-/** The pasted text painted by group, with its legend. */
+/**
+ * The pasted text painted by group, with its legend. Line breaks stay characters (shown by `white-space: pre-wrap`), so the box's
+ * text is the reading's text, offset for offset: a quoted sentence can be found in it again.
+ */
 export function paintedBlock(reading, summary) {
   const pieces = paintedText(reading?.text ?? "", summary.spans);
   const text = pieces.map(p => p.group ? `<mark class="dhb-paint dhb-paint-${p.group}">${escape(p.text)}</mark>` : escape(p.text)).join("").replaceAll("\n", "<br>");
   const legend = SUMMARY_GROUPS.map(g => `<mark class="dhb-paint dhb-paint-${g}">${escape(loc(`Coller.Groupe.${g}`))}</mark>`).join(" ");
   return `<p class="dhb-hint dhb-legend">${legend} <span>${escape(loc("Coller.Legende"))}</span></p><div class="dhb-pasted">${text}</div>`;
+}
+
+/**
+ * The count line of a summary: "After reading: 4 automated, 3 on the item sheet, 3 to handle by hand, 0 not understood" — or, when
+ * a rule DAS already has automates the item (`rule`), that rule in place of the count of proposals.
+ */
+export function countLine(summary, { rule=summary?.rule ?? null }={}) {
+  const c = summary.counts;
+  const data = { automated: c.automated, sheet: c.sheet, manual: c.manual, unread: c.unread, id: rule ?? "" };
+  return `<h4 class="dhb-sum-head">${escape(loc(rule ? "Coller.BilanRegle" : "Coller.Bilan", data))}</h4>`;
 }

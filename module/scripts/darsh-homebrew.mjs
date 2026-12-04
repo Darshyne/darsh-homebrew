@@ -30,6 +30,10 @@ import * as reader from "./runtime/reader.mjs";
 import * as packs from "./runtime/packs.mjs";
 import * as engine from "./adapter/engine.mjs";
 import * as workshop from "./runtime/workshop.mjs";
+import { creaturesEnabled } from "./core/features.mjs";
+import { creaturesSoon, warnCreaturesSoon } from "./apps/soon.mjs";
+import { decorateUsageCard, REMINDER_AUDIENCE } from "./apps/reminder-card.mjs";
+import * as reminders from "./runtime/reminder.mjs";
 
 
 Hooks.once("init", () => {
@@ -59,13 +63,21 @@ Hooks.once("setup", () => {
           button: "DHB.Reglages.Createur.Bouton", open: () => Creator.open() },
         { id: "paste", icon: "fa-solid fa-paste", name: "DHB.Reglages.Coller.Nom", hint: "DHB.Reglages.Coller.Aide",
           button: "DHB.Reglages.Coller.Bouton", open: () => PasteWindow.open() },
-        { id: "creature", icon: "fa-solid fa-dragon", name: "DHB.Reglages.Creature.Nom", hint: "DHB.Reglages.Creature.Aide",
-          button: "DHB.Reglages.Creature.Bouton", open: () => CreatureReview.open() }
+        // Creature creation switched off for now (core/features.mjs): the card stays, greyed with "Soon" (styles), and says so.
+        !creaturesEnabled()
+          ? { id: "dhb-creature-soon", icon: "fa-solid fa-dragon", name: "DHB.Reglages.Creature.NomBientot", hint: "DHB.Bientot.Creatures",
+            button: "DHB.Bientot.Badge", open: () => warnCreaturesSoon() }
+          : { id: "creature", icon: "fa-solid fa-dragon", name: "DHB.Reglages.Creature.Nom", hint: "DHB.Reglages.Creature.Aide",
+            button: "DHB.Reglages.Creature.Bouton", open: () => CreatureReview.open() }
       ] }]
     });
   }
   catch(err) { console.error(err); }
 });
+
+// An item created from a pasted text, used: what is left to handle by hand, attached to its usage card (apps/reminder-card.mjs).
+// dnd5e's own hook, fired on every client once the system has drawn the card (ChatMessage5e#renderHTML).
+Hooks.on("dnd5e.renderChatMessage", (message, html) => decorateUsageCard(message, html));
 
 // Un item du compendium Homebrew supprimé emporte sa création (issue #4) : le MJ actif retire ses règles.
 Hooks.on("deleteItem", item => workshop.onItemDeleted(item));
@@ -85,7 +97,7 @@ Hooks.once("ready", () => {
     packs: () => PacksManager.open(),
     /** Opens the "paste a text" window (creation from a pasted text). */
     paste: () => PasteWindow.open(),
-    /** Opens the creature window: paste a stat block (with `text`, read at once). */
+    /** Opens the creature window: paste a stat block (with `text`, read at once). Refused, with a "soon" notice, while creatures are off. */
     creature: ({ text=null }={}) => CreatureReview.open({ text }),
     /** The workshop's creatures (raw store). */
     creatures: () => readCreatures().entries,
@@ -216,14 +228,79 @@ Hooks.once("ready", () => {
         return r ? { fields: r.fields, marks: r.marks, notes: r.notes, draft: r.draft, nature: r.reading.nature, fingerprint: r.reading.fingerprint } : null;
       },
       /** Creates the item of a pasted text (fields as read, or corrected) and returns its uuid. */
-      collerCreer: async ({ text, language=null, nature=null, identifier=null, fields=null }) => {
+      collerCreer: async ({ text, language=null, nature=null, identifier=null, fields=null, rappel=true }) => {
         const r = reader.readPasted(text, { language, nature });
         if ( !r ) return null;
-        const item = await reader.createFromText({ reading: r.reading, fields: fields ?? r.fields, identifier });
-        return { uuid: item.uuid, identifier: item.system.identifier };
+        // `rappel`: the review window's "remind in chat" switch (the reminder is stored either way, switched as asked).
+        const reminder = reminders.reminderForPasted(r, fields ?? r.fields, { on: rappel });
+        const item = await reader.createFromText({ reading: r.reading, fields: fields ?? r.fields, identifier, reminder });
+        return { uuid: item.uuid, identifier: item.system.identifier, reminder: item.getFlag(MODULE_ID, "reminder") ?? null };
+      },
+      // --- The "left to handle by hand" reminder in chat ----------------------------------------------------------------------------
+      /** The reminder an item (uuid) carries, whether its card shows it now, and who sees it (`REMINDER_AUDIENCE`). */
+      rappel: async ({ uuid }) => {
+        const item = await fromUuid(uuid);
+        return { flag: reminders.reminderFlagOf(item), shown: !!reminders.reminderShown(item), audience: REMINDER_AUDIENCE,
+          stored: creationOf(reader.creationIdOf(item) ?? "")?.reminder ?? null };
+      },
+      /** A chat message drawn again as this client draws it: the reminder block attached to it, or `present: false`. */
+      rappelCarte: async ({ messageId }) => {
+        const message = game.messages.get(messageId);
+        if ( !message ) return { found: false, present: false };
+        const html = await message.renderHTML();
+        const block = html.querySelector(".dhb-reminder");
+        const inLog = !!document.querySelector(`#chat [data-message-id="${messageId}"] .dhb-reminder, .chat-log [data-message-id="${messageId}"] .dhb-reminder`);
+        return { found: true, type: message.type, present: !!block, inLog, open: block?.open ?? null,
+          title: block?.querySelector(".dhb-reminder-title")?.textContent ?? null,
+          lines: [...(block?.querySelectorAll("li") ?? [])].map(li => li.textContent.replace(/\s+/g, " ").trim()) };
+      },
+      /** Ticks or unticks the reminder's switch in the creator, as the GM would (`on`), and returns what the creation now says. */
+      rappelBasculer: async ({ identifier, on }) => {
+        const app = await Creator.open(identifier);
+        for ( let i = 0; (i < 30) && !app?.element?.querySelector("[data-reminder]"); i++ ) await new Promise(resolve => setTimeout(resolve, 100));
+        const box = app?.element?.querySelector("[data-reminder]");
+        if ( !box ) return { found: false, texte: app?.element?.innerText ?? null };
+        box.checked = !!on;
+        box.dispatchEvent(new Event("change", { bubbles: true }));
+        for ( let i = 0; (i < 30) && (creationOf(identifier)?.reminder !== !!on); i++ ) await new Promise(resolve => setTimeout(resolve, 100));
+        await new Promise(resolve => setTimeout(resolve, 200));
+        return { found: true, stored: creationOf(identifier)?.reminder ?? null, checked: !!app.element?.querySelector("[data-reminder]")?.checked,
+          texte: app.element?.querySelector(".dhb-reminder-switch")?.innerText ?? null };
+      },
+      // --- Creatures "coming soon" (core/features.mjs) -------------------------------------------------------------------------------
+      /**
+       * Every entry point of creature creation as the GM meets it: the switch, the creator's button, the paste window's nature list
+       * and what a pasted stat block (`text`) does there, what `api.creature` opens. Windows are closed after.
+       */
+      creatureBientot: async ({ text=null }={}) => {
+        const out = { enabled: creaturesEnabled(), soon: creaturesSoon() };
+        const creator = await Creator.open();
+        await new Promise(resolve => setTimeout(resolve, 300));
+        const wrap = creator?.element?.querySelector(".dhb-soon");
+        out.creator = { soon: !!wrap, disabled: !!wrap?.querySelector("button")?.disabled, tooltip: wrap?.dataset.tooltip ?? null,
+          badge: wrap?.querySelector(".dhb-soon-badge")?.textContent ?? null, active: !!creator?.element?.querySelector("[data-action=\"pasteCreature\"]") };
+        await creator?.close();
+        const paste = await PasteWindow.open();
+        await paste.render();
+        const opt = paste.element?.querySelector("select[data-state=\"nature\"] option[value=\"creature\"]");
+        out.paste = { option: opt?.textContent ?? null, optionDisabled: !!opt?.disabled };
+        if ( text ) {
+          Object.assign(paste.paste, { text, language: "auto", nature: "auto" });
+          await paste.render();
+          paste.element.querySelector("[data-action=\"read\"]")?.click();
+          for ( let i = 0; (i < 30) && !paste.element?.querySelector(".dhb-soon-note, .dhb-review"); i++ ) await new Promise(resolve => setTimeout(resolve, 100));
+          out.paste.step = paste.paste.step;
+          out.paste.note = paste.element?.querySelector(".dhb-soon-note")?.textContent?.replace(/\s+/g, " ").trim() ?? null;
+        }
+        out.review = !!foundry.applications.instances.get(`${MODULE_ID}-creature`)?.rendered;
+        const api = game.modules.get(MODULE_ID).api.creature({ text });
+        out.api = api ? "opened" : "refused";
+        await new Promise(resolve => setTimeout(resolve, 200));
+        out.reviewAfterApi = !!foundry.applications.instances.get(`${MODULE_ID}-creature`)?.rendered;
+        return out;
       },
       /** Opens the paste window on a text, at its review screen, and returns its text. */
-      collerFenetre: async ({ text, language="auto", nature="auto" }) => {
+      collerFenetre: async ({ text, language="auto", nature="auto", citation=false }) => {
         const app = await PasteWindow.open();
         Object.assign(app.paste, { text, language, nature });
         await app.render();
@@ -235,7 +312,19 @@ Hooks.once("ready", () => {
         const groups = ["automated", "sheet", "manual", "unread"];
         const lines = g => [...(app.element?.querySelectorAll(`.dhb-sum-${g} li`) ?? [])].map(li => li.innerText);
         const painted = g => app.element?.querySelectorAll(`.dhb-pasted .dhb-paint-${g}`).length ?? 0;
-        return { id: app.id, step: app.paste.step, texte: app.element?.innerText ?? null,
+        // `onglets`: the review tabs (label, badge, open or not); `citation`: a quoted sentence of the summary clicked, as the GM would —
+        // which tab opens and whether the sentence is highlighted in the text. `texte`: every tab's text, open or not.
+        const tabs = [...(app.element?.querySelectorAll("nav.tabs [data-tab]") ?? [])].map(a => ({ id: a.dataset.tab, label: a.querySelector("span")?.textContent ?? "",
+          badge: a.querySelector(".dhb-tab-badge")?.textContent ?? null, active: a.classList.contains("active") }));
+        let quoted = null;
+        const q = app.element?.querySelector(".dhb-tab-summary .dhb-sum-quote");
+        if ( citation && q ) {
+          const tab = app.tabGroups.review;
+          q.click();
+          quoted = { fragment: q.textContent, before: tab, after: app.tabGroups.review, highlighted: !!globalThis.CSS?.highlights?.get("dhb-focus")?.size,
+            shown: String(globalThis.CSS?.highlights?.get("dhb-focus")?.values().next().value ?? "") };
+        }
+        return { id: app.id, step: app.paste.step, texte: app.element?.textContent ?? null, onglets: tabs, citation: quoted,
           groupes: Object.fromEntries(groups.map(g => [g, lines(g)])), peint: Object.fromEntries(groups.map(g => [g, painted(g)])),
           bloque: app.element?.querySelector(".dhb-blocked-reason")?.innerText ?? null };
       },
@@ -244,6 +333,58 @@ Hooks.once("ready", () => {
         const app = await Creator.open(identifier, { read: true });
         await new Promise(resolve => setTimeout(resolve, 300));
         return { id: app?.id ?? null, texte: app?.element?.innerText ?? null, recettes: app?.draft?.recipes ?? null };
+      },
+      /**
+       * The paste window when a rule already exists for the identifier, as the GM meets it: opens it on `text` (with `identifier`
+       * typed in the Fields tab when given), picks `choix` ("keep" / "replace") by clicking its radio, clicks the line that leads to a
+       * field when `voirChamp`, clicks Create when `creer`. Returns what the always-visible head and the footer show, and the result.
+       */
+      collerRegle: async ({ text, identifier=null, choix=null, voirChamp=false, creer=false }) => {
+        const wait = async (test, n=40) => { for ( let i = 0; (i < n) && !test(); i++ ) await new Promise(resolve => setTimeout(resolve, 100)); };
+        const app = await PasteWindow.open();
+        Object.assign(app.paste, { text, language: "auto", nature: "auto", identifierTouched: false, identifier: "" });
+        await app.render();
+        app.element.querySelector("[data-action=\"read\"]")?.click();
+        await wait(() => app.element?.querySelector(".dhb-review"));
+        const field = async (path, value) => {
+          const el = app.element.querySelector(`[data-field="${path}"]`);
+          if ( !el ) return;
+          el.value = value;
+          el.dispatchEvent(new Event("change", { bubbles: true }));
+          await new Promise(resolve => setTimeout(resolve, 300));
+        };
+        if ( identifier ) await field("identifier", identifier);
+        if ( choix ) {
+          const radio = app.element.querySelector(`[data-rule-choice="${choix}"]`);
+          if ( radio ) { radio.checked = true; radio.dispatchEvent(new Event("change", { bubbles: true })); await new Promise(resolve => setTimeout(resolve, 300)); }
+        }
+        const el = app.element;
+        const text1 = sel => el?.querySelector(sel)?.innerText?.replace(/\s+/g, " ").trim() ?? null;
+        const state = {
+          known: text1(".dhb-known"), knownState: [...(el?.querySelector(".dhb-known")?.classList ?? [])].find(c => c.startsWith("dhb-known-"))?.slice(10) ?? null,
+          choice: !!el?.querySelector(".dhb-rule-choice"), choiceText: text1(".dhb-rule-choice"),
+          options: [...(el?.querySelectorAll("[data-rule-choice]") ?? [])].map(r => ({ value: r.dataset.ruleChoice, checked: r.checked })),
+          missing: text1(".dhb-rule-missing"), met: text1(".dhb-rule-met"), count: text1(".dhb-sum-head"),
+          automatedGroup: text1(".dhb-sum-automated"), proposalsDisabled: [...(el?.querySelectorAll(".dhb-sum-automated input[data-proposal]") ?? [])].every(i => i.disabled),
+          create: text1("[data-action=\"create\"]"), createDisabled: !!el?.querySelector("[data-action=\"create\"]")?.disabled,
+          blocked: text1(".dhb-blocked-reason"), fieldsBadge: el?.querySelector("nav.tabs [data-tab=\"fields\"] .dhb-tab-badge")?.textContent ?? null,
+          activity: app.paste.fields?.activity ?? null, identifier: app.paste.identifier, tab: app.tabGroups.review
+        };
+        if ( voirChamp ) {
+          (el.querySelector(".dhb-rule-missing[data-action]") ?? el.querySelector(".dhb-blocked-reason[data-action]"))?.click();
+          await new Promise(resolve => setTimeout(resolve, 200));
+          state.afterClick = { tab: app.tabGroups.review, focused: document.activeElement?.dataset?.field ?? null };
+        }
+        if ( creer ) {
+          const id = app.paste.identifier;
+          el.querySelector("[data-action=\"create\"]")?.click();
+          await wait(() => creationOf(id)?.uuid && !app.rendered, 80);
+          await new Promise(resolve => setTimeout(resolve, 500));
+          const creators = Array.from(foundry.applications.instances.values()).filter(a => (a instanceof Creator) && (a.draft?.identifier === id));
+          state.created = { identifier: id, uuid: creationOf(id)?.uuid ?? null, recipes: creationOf(id)?.recipes?.length ?? null, creatorOpen: creators.length > 0,
+            ownTable: (engine.registered()[MODULE_ID] ?? []).includes(id) };
+        }
+        return state;
       },
       /**
        * The "request this automation" issue for an item (uuid of an item, or of an actor with `itemId`), as the button builds
@@ -427,7 +568,8 @@ Hooks.once("ready", () => {
       creatureFenetre: async ({ text=null, identifier=null }={}) => {
         const app = identifier ? CreatureReview.manage(identifier) : CreatureReview.open({ text });
         await new Promise(resolve => setTimeout(resolve, 300));
-        return { texte: app?.element?.innerText ?? null };
+        // `soon`: creature creation is switched off (core/features.mjs); a text then opens nothing.
+        return { texte: app?.element?.innerText ?? null, soon: creaturesSoon(), opened: !!app };
       },
       /** Ouvre la fenêtre des packs (avec un fichier : son résumé) et rend son texte. */
       paquetFenetre: async ({ json=null }={}) => {

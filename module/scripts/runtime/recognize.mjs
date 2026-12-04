@@ -8,7 +8,7 @@
  * The creator, the paste window and the verdict window go through here (and `api.mcp`).
  */
 import { MODULE_ID, log } from "../shared.mjs";
-import { buildNameIndex, findExisting, rankOf, indexSignature } from "../core/recognize.mjs";
+import { buildNameIndex, findExisting, findByIdentifier, rankOf, indexSignature } from "../core/recognize.mjs";
 import { describeVerdict } from "../core/verdict.mjs";
 import * as engine from "../adapter/engine.mjs";
 
@@ -36,7 +36,7 @@ function collections() {
   }
   const world = (documentName, collection) => ({ documentName, rank: "world", packId: null, packLabel: game.i18n.localize(`DOCUMENT.${documentName}s`),
     packageId: null, packageTitle: game.world.title, size: collection.size,
-    entries: Array.from(collection, d => ({ uuid: d.uuid, name: d.name, type: d.type, img: d.img })) });
+    entries: Array.from(collection, d => ({ uuid: d.uuid, name: d.name, type: d.type, img: d.img, identifier: d.system?.identifier ?? null })) });
   out.push(world("Item", game.items), world("Actor", game.actors));
   return out;
 }
@@ -65,6 +65,11 @@ export function lookUp(query) {
   const { index, built } = nameIndex();
   const hits = findExisting(index, query).map(h => (verdicts.has(h.uuid) ? { ...h, status: verdicts.get(h.uuid) } : h));
   return { hits, ms: Math.round((performance.now() - t) * 100) / 100, built };
+}
+
+/** What already exists under this dnd5e identifier, whatever its name (`findByIdentifier`). */
+export function lookUpIdentifier(query) {
+  return findByIdentifier(nameIndex().index, query);
 }
 
 /**

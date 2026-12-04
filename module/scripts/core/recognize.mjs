@@ -31,10 +31,12 @@ export function originalNameOf(entry) {
  * The name index: for each document type, name key → the entries under it.
  * @param {Array<{documentName: string, rank: string, packId?: string|null, packLabel?: string, packageId?: string|null,
  *   packageTitle?: string, entries: Iterable<{uuid: string, name: string, type?: string, img?: string, originalName?: string}>}>} collections
- * @returns {{byDocument: Record<string, Map<string, object[]>>, entries: number}}
+ * @returns {{byDocument: Record<string, Map<string, object[]>>, byIdentifier: Record<string, Map<string, object[]>>, entries: number}}
+ *   `byIdentifier`: for each document type, dnd5e identifier → the entries that carry it.
  */
 export function buildNameIndex(collections) {
   const byDocument = {};
+  const byIdentifier = {};
   let entries = 0;
   for ( const c of collections ) {
     const map = byDocument[c.documentName] ??= new Map();
@@ -42,9 +44,17 @@ export function buildNameIndex(collections) {
     for ( const e of c.entries ) {
       if ( !e?.uuid || !e.name ) continue;
       const original = originalNameOf(e);
+      // `system.identifier`: dnd5e adds it to every Item compendium index; the world's items give it from their data.
+      const identifier = e.identifier ?? e.system?.identifier ?? null;
       const hit = { uuid: e.uuid, name: e.name, originalName: original, type: e.type ?? null, img: e.img ?? null, rank,
-        packId: c.packId ?? null, packLabel: c.packLabel ?? "", packageId: c.packageId ?? null, packageTitle: c.packageTitle ?? "" };
+        packId: c.packId ?? null, packLabel: c.packLabel ?? "", packageId: c.packageId ?? null, packageTitle: c.packageTitle ?? "",
+        identifier };
       entries++;
+      if ( identifier ) {
+        const ids = byIdentifier[c.documentName] ??= new Map();
+        const list = ids.get(identifier);
+        if ( list ) list.push(hit); else ids.set(identifier, [hit]);
+      }
       const keys = new Set([nameKey(e.name), original ? nameKey(original) : ""].filter(Boolean));
       for ( const key of keys ) {
         const list = map.get(key);
@@ -52,7 +62,7 @@ export function buildNameIndex(collections) {
       }
     }
   }
-  return { byDocument, entries };
+  return { byDocument, byIdentifier, entries };
 }
 
 /**
@@ -82,6 +92,20 @@ export function findExisting(index, { name, documentName="Item", types=null, exc
   out.sort((a, b) => (SOURCE_RANKS.indexOf(a.rank) - SOURCE_RANKS.indexOf(b.rank))
     || String(a.packageTitle).localeCompare(String(b.packageTitle)) || String(a.packLabel).localeCompare(String(b.packLabel)));
   return out.slice(0, limit);
+}
+
+/**
+ * The entries an index holds under a dnd5e identifier (whatever their name), best first as `findExisting` ranks them.
+ * @param {{byIdentifier?: Record<string, Map<string, object[]>>}} index
+ * @param {{identifier: string, documentName?: string, types?: string[]|null, limit?: number}} query
+ * @returns {Array<object>}
+ */
+export function findByIdentifier(index, { identifier, documentName="Item", types=null, limit=12 }) {
+  if ( !identifier ) return [];
+  const list = (index?.byIdentifier?.[documentName]?.get(identifier) ?? [])
+    .filter(hit => !(Array.isArray(types) && types.length && !types.includes(hit.type)));
+  return [...list].sort((a, b) => (SOURCE_RANKS.indexOf(a.rank) - SOURCE_RANKS.indexOf(b.rank))
+    || String(a.packageTitle).localeCompare(String(b.packageTitle)) || String(a.packLabel).localeCompare(String(b.packLabel))).slice(0, limit);
 }
 
 /**

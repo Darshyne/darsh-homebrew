@@ -51,12 +51,13 @@ export function sourceTextChanged(identifier, item) {
 /**
  * A pasted text, read: the fields the GM corrects, the text marked for the review screen, and its draft.
  * @param {string} text
- * @param {{language?: string|null, nature?: string|null}} [options]   the GM's choices, when the text does not decide
+ * @param {{language?: string|null, nature?: string|null, entry?: object|null}} [options]   the GM's choices, when the text does not
+ *   decide; `entry`: a rule DAS · Core already reads for the item, so that what it covers is told apart (DAS · Core's `readText`)
  * @returns {{reading: object, fields: object, marks: object, notes: string[], pieces: object[], draft: object}|null}
  */
-export function readPasted(text, { language=null, nature=null }={}) {
+export function readPasted(text, { language=null, nature=null, entry=null }={}) {
   if ( !engine.readerSupported() ) return null;
-  const reading = engine.readText({ text: String(text ?? ""), language: language ?? game.i18n.lang });
+  const reading = engine.readText({ text: String(text ?? ""), language: language ?? game.i18n.lang, ...(entry ? { entry } : {}) });
   if ( !reading ) return null;
   const { fields, marks, notes } = fieldsFrom(reading, { nature: (nature in PASTE_NATURES) ? nature : null });
   return { reading, fields, marks, notes, pieces: markedText(reading), draft: draftFrom(reading, { catalogue: engine.recipes()?.list ?? {} }) };
@@ -86,14 +87,16 @@ function statusName(status) {
  * @param {string} [args.identifier]  default: drawn from the name
  * @param {string} [args.img]
  * @param {boolean} [args.override]
+ * @param {{on: boolean, lines: object[]}|null} [args.reminder]  what is left to handle by hand (core/reminder.mjs), kept on the item
  * @returns {Promise<Item>}
  */
-export async function createFromText({ reading, fields, identifier=null, img="", override=false }) {
+export async function createFromText({ reading, fields, identifier=null, img="", override=false, reminder=null }) {
   // The body only: not the header, nor the metadata a page prints after it ("Classes: …", `body.end` of DAS · Core's reader).
   const body = String(reading?.text ?? "").slice(reading?.body?.start ?? 0, reading?.body?.end ?? undefined);
   const summon = await summonedCreature(fields);
   const data = itemDataFrom(summon ? { ...fields, summon: { ...fields.summon, uuid: summon } } : fields,
     { description: descriptionOf(body), randomId: () => foundry.utils.randomID(), statusName });
+  if ( reminder?.lines?.length ) foundry.utils.setProperty(data, "flags.darsh-homebrew.reminder", reminder);
   const type = data.type;
   const nature = PASTE_NATURE_KEYS.find(n => PASTE_NATURES[n].type === type) ?? "feat";
   const artwork = img || (Item.implementation.getDefaultArtwork?.({ type })?.img ?? "");

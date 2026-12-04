@@ -3,7 +3,9 @@
  *  - `api.mcp.creatureLire` reads it: header (AC, HP, speeds, abilities, CR) and four features; what DAS will do with each:
  *    Multiattack and the Lash's Prone are read by DAS · Core in play (code and NPC text layer), the Sticky Mire is dnd5e's data
  *    (a save with a native Restrained effect);
- *  - the review window shows it;
+ *  - the review window shows it — or, while creature creation is switched off (core/features.mjs `FEATURES.creatures`), every entry
+ *    point says "Soon": the creator's button and the paste window's nature are greyed, a pasted stat block gets a "coming soon"
+ *    note instead of the review, `api.creature` opens nothing;
  *  - `api.mcp.creatureCreer` creates it in the creature compendium: an NPC dnd5e accepts, features as items whose identifiers are
  *    `bog-strangler-<feature>`, activities with 16-character ids, the whole text of each feature in its description;
  *  - placed on the scene against the Zombie: the Lash hits and damages, and on a hit DAS · Core lays Prone from the text alone;
@@ -60,11 +62,26 @@ export default {
     ctx.expect(["dnd5e", "engine"].includes(byName["Sticky Mire"]?.status), `Sticky Mire: ${byName["Sticky Mire"]?.status}`);
     ctx.expect(byName.Lash.identifier === "bog-strangler-lash", `feature identifier ${byName.Lash.identifier}`);
 
-    // --- The review window -------------------------------------------------------------------------------------------------
-    const review = await hb("creatureFenetre", { text: TEXT });
-    ctx.expect(/Bog Strangler/.test(review.texte ?? "") && /Sticky Mire/.test(review.texte ?? ""), "the review window shows the creature and its features");
-    ctx.expect(/DAS · Core/.test(review.texte ?? ""), "it says what DAS · Core reads in play");
+    // --- The review window, or "coming soon" while creature creation is switched off (core/features.mjs) --------------------
+    const soon = await hb("creatureBientot", { text: TEXT });
     await hb("fermer");
+    if ( soon.enabled ) {
+      const review = await hb("creatureFenetre", { text: TEXT });
+      ctx.expect(/Bog Strangler/.test(review.texte ?? "") && /Sticky Mire/.test(review.texte ?? ""), "the review window shows the creature and its features");
+      ctx.expect(/DAS · Core/.test(review.texte ?? ""), "it says what DAS · Core reads in play");
+      await hb("fermer");
+    } else {
+      ctx.expect(soon.creator?.soon && soon.creator.disabled && !!soon.creator.badge && !!soon.creator.tooltip && !soon.creator.active,
+        `the creator's "Paste a stat block" button is greyed with its badge and tooltip (${JSON.stringify(soon.creator)})`);
+      ctx.expect(soon.paste?.optionDisabled && /·/.test(soon.paste.option ?? ""), `the paste window's "Creature" nature is greyed (${JSON.stringify(soon.paste?.option)})`);
+      ctx.expect(soon.paste?.step === "paste" && !!soon.paste.note, `a pasted stat block says creatures are coming, the window stays on the text (${soon.paste?.step}: ${soon.paste?.note})`);
+      ctx.expect(!soon.review && soon.api === "refused" && !soon.reviewAfterApi, `the creature review never opens, not even through api.creature (${soon.api})`);
+      const fenetre = await hb("creatureFenetre", { text: TEXT });
+      ctx.expect(fenetre.soon === true && fenetre.opened === false, `creatureFenetre with a text opens nothing (${JSON.stringify({ soon: fenetre.soon, opened: fenetre.opened })})`);
+      await hb("fermer");
+      // What follows plays the creature code through the test functions, which the switch leaves on: it keeps working for the day
+      // creatures are offered again.
+    }
 
     // --- The creature ------------------------------------------------------------------------------------------------------
     const created = await hb("creatureCreer", { text: TEXT });

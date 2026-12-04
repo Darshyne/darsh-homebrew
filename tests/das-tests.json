@@ -17,6 +17,7 @@
       { "prefix": "DHB.Verdict.De", "file": "core/verdict.mjs", "export": "IDENTIFIER_FROM" },
       { "prefix": "DHB.Verdict.Note", "file": "core/verdict.mjs", "export": "NOTE_CODES" },
       { "prefix": "DHB.Existant.Etat", "file": "core/known.mjs", "export": "KNOWN_STATES" },
+      { "prefix": "DHB.Regle.Besoin", "file": "core/known.mjs", "export": "RULE_NEEDS" },
       { "prefix": "DHB.Lecture.Statut", "file": "core/draft.mjs", "export": "STATUS_VIEWS" },
       { "prefix": "DHB.Lecture.Etat", "file": "core/draft.mjs", "export": "PROPOSAL_STATES" },
       { "prefix": "DHB.Lecture.Raison", "file": "core/draft.mjs", "export": "COVER_REASONS" },

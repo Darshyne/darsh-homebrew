@@ -56,6 +56,8 @@ export function normalizeStore(raw) {
     if ( isIdentifierKey(c.from) ) entries[id].from = c.from;
     const animation = c.animation ? normalizeChoice(c.animation) : null;
     if ( animation ) entries[id].animation = animation;
+    // Optional (reminder in chat, core/reminder.mjs): the GM's switch for this creation, which copies on sheets follow.
+    if ( typeof c.reminder === "boolean" ) entries[id].reminder = c.reminder;
   }
   return { v: STORE_VERSION, entries };
 }

@@ -177,7 +177,7 @@ const NOT_RULES = ["dataFixes", "spellFixes", "gmAlert"];
 
 /**
  * The rules DAS · Core reads under the identifier a name gives ("Booming Blade" → `booming-blade`), through an alias when a
- * module registered one: `{ identifier, keys }`, or null when there are none. Reads the engine's tables only: nothing is loaded.
+ * module registered one: `{ identifier, keys, entry }` (`entry`: the merged entry DAS · Core reads), or null when there are none. Reads the engine's tables only: nothing is loaded.
  * @param {string} identifier
  */
 export function rulesFor(identifier) {
@@ -187,5 +187,5 @@ export function rulesFor(identifier) {
   const alias = Object.values(api.aliases?.() ?? {}).map(table => table?.[identifier]).find(Boolean);
   const target = alias ?? identifier;
   const keys = Object.keys(api.shipped[target] ?? {}).filter(k => !NOT_RULES.includes(k));
-  return keys.length ? { identifier: target, keys } : null;
+  return keys.length ? { identifier: target, keys, entry: api.shipped[target] } : null;
 }

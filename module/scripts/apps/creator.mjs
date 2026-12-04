@@ -27,6 +27,10 @@ import { iconRow, bindIconRow } from "./icon-row.mjs";
 import { animationContext, animationSection, effectiveChoice, filterModels, onAnimationChange, pickModel, pickMedia, clearBearer }
   from "./animation-panel.mjs";
 import * as anim from "../adapter/animations.mjs";
+import { creaturesSoon, soonButton } from "./soon.mjs";
+import { reminderFlagOf, reminderOnFor, setReminderOn, shrinkReminder } from "../runtime/reminder.mjs";
+import { reminderOf } from "../core/reminder.mjs";
+import { reminderHtml } from "./reminder-card.mjs";
 
 const { ApplicationV2, DialogV2 } = foundry.applications.api;
 
@@ -240,7 +244,8 @@ export class Creator extends ApplicationV2 {
       ${escape(loc("Lecture.LireApres"))}</label>` : "";
     const paste = reader ? `<div class="dhb-paste-entry"><p>${escape(loc("Coller.Invite"))}</p>
       <button type="button" data-action="pasteText"><i class="fa-solid fa-paste"></i> ${escape(loc("Coller.Bouton"))}</button>
-      ${engine.statBlockSupported() ? `<button type="button" data-action="pasteCreature"><i class="fa-solid fa-dragon"></i> ${escape(loc("Creature.Bouton"))}</button>` : ""}</div>` : "";
+      ${creaturesSoon() ? soonButton("fa-solid fa-dragon", loc("Creature.Bouton"))
+        : (engine.statBlockSupported() ? `<button type="button" data-action="pasteCreature"><i class="fa-solid fa-dragon"></i> ${escape(loc("Creature.Bouton"))}</button>` : "")}</div>` : "";
     return `<h3>${escape(loc("Depart.Titre"))}</h3>
       <p>${escape(loc("Depart.Explication"))}</p>
       ${source}
@@ -321,6 +326,7 @@ export class Creator extends ApplicationV2 {
       ${engine.contentApplies() ? "" : `<p class="dhb-warn">${escape(loc("Automatisation.NiveauInsuffisant"))}</p>`}
       ${item ? "" : `<p class="dhb-warn">${escape(loc("Natif.Introuvable"))}</p>`}
       ${base}
+      ${this.#reminderSection(item)}
       ${this.#readingSection(context)}
       ${blocks || `<p class="dhb-hint">${escape(loc("Automatisation.Aucune"))}</p>`}
       <details class="dhb-add" ${s.recipes.length ? "" : "open"}><summary><i class="fa-solid fa-plus"></i> ${escape(loc("Automatisation.Ajouter"))}</summary>
@@ -328,6 +334,21 @@ export class Creator extends ApplicationV2 {
       ${animationSection(s, context.animation)}
       ${verdict}
       <details><summary>${escape(loc("Automatisation.Json"))}</summary><pre>${escape(JSON.stringify(entry, null, 2))}</pre></details>`;
+  }
+
+  /**
+   * The "left to handle by hand" reminder of an item created from a pasted text (core/reminder.mjs): the GM's switch, written at
+   * once (record and compendium item, runtime/reminder.mjs), and the list as the chat card shows it. Nothing when the item has none.
+   */
+  #reminderSection(item) {
+    const reminder = reminderOf(reminderFlagOf(item));
+    if ( !item || !reminder.lines.length ) return "";
+    const on = reminderOnFor(this.draft.identifier, item);
+    return `<section class="dhb-reminder-switch">
+        <label class="dhb-check"><input type="checkbox" data-reminder ${on ? "checked" : ""}> ${escape(loc("Rappel.Option"))}</label>
+        <p class="dhb-hint">${escape(loc("Rappel.CreateurAide", { n: reminder.lines.length }))}</p>
+        ${reminderHtml(reminder, { open: false })}
+      </section>`;
   }
 
   /** Lot 4: the "read the text" button, the flag of a changed text, and the draft once read. */
@@ -399,6 +420,11 @@ export class Creator extends ApplicationV2 {
     const el = event.target;
     const s = this.draft;
     const d = el.dataset;
+    // The reminder's switch is the item's, not the draft's: written at once, whatever is saved after.
+    if ( d.reminder !== undefined ) {
+      setReminderOn(s.identifier, el.checked).then(() => this.render()).catch(err => ui.notifications.error(err.message));
+      return;
+    }
     if ( d.state ) {
       const value = el.type === "checkbox" ? el.checked : el.value;
       s[d.state] = value;
@@ -628,6 +654,8 @@ export class Creator extends ApplicationV2 {
     const { saved } = await saveAutomation(s.identifier, { recipes: s.recipes, keepBase: s.keepBase, name: s.name, source,
       animation: s.animation ?? null });
     if ( !saved ) return ui.notifications.error(loc("Automatisation.PasEnregistre"));
+    // A proposal left unticked at creation and set now is no longer left to handle by hand.
+    await shrinkReminder(s.identifier, s.recipes).catch(err => console.error(err));
     s.saved = true;
     ui.notifications.info(loc("Automatisation.Enregistre", { name: s.name }));
     this.render();
