@@ -3,7 +3,12 @@
  */
 import { describe, it, expect } from "vitest";
 import { reminderFrom, reminderOf, remindsNow, withoutAutomated, shortQuote, QUOTE_MAX, REMINDER_KINDS } from "../module/scripts/core/reminder.mjs";
-import { proposalKey } from "../module/scripts/core/summary.mjs";
+import { pathToFileURL } from "node:url";
+import { resolve } from "node:path";
+import { CORE } from "./das-core.mjs";
+import { proposalKey, summaryOf } from "../module/scripts/core/summary.mjs";
+import { fieldsFrom } from "../module/scripts/core/import.mjs";
+import { draftFrom } from "../module/scripts/core/draft.mjs";
 import { normalizeStore } from "../module/scripts/core/creations.mjs";
 import { FEATURES, creaturesEnabled } from "../module/scripts/core/features.mjs";
 
@@ -44,6 +49,30 @@ describe("reminderFrom", () => {
     expect(q.length).toBeLessThanOrEqual(QUOTE_MAX + 1);
     expect(q.endsWith("…")).toBe(true);
     expect(q).not.toMatch(/\s…$/);
+  });
+});
+
+describe("the reminder of a pasted text read by DAS · Core", async () => {
+  const core = file => import(pathToFileURL(resolve(CORE, "module/scripts/core", file)).href);
+  const { readText } = await core("spell-text.mjs");
+  const { RECIPES } = await core("recipes.mjs");
+  // The bench scenario's invented spell (tools/scenarios/rappel-manuel.mjs).
+  const RIME = `Rime Whisper
+Level 1 Evocation
+Casting Time: 1 action
+Range: 60 feet
+Components: V, S
+Duration: Instantaneous
+
+A breath of frozen air rushes at one creature you can see within range. The target must succeed on a Constitution saving throw or take 2d6 cold damage. Dim light within 30 feet of the target becomes darkness.`;
+  it("keeps the statement DAS leaves to the GM, and nothing the sheet holds", () => {
+    const reading = readText({ text: RIME, language: "en" });
+    const { fields } = fieldsFrom(reading, {});
+    const draft = draftFrom(reading, { catalogue: RECIPES });
+    const r = reminderFrom(summaryOf(reading, draft, fields, { catalogue: RECIPES }));
+    expect(r.lines.length).toBeGreaterThanOrEqual(1);
+    expect(r.lines.some(l => /Dim light/.test(l.fragment))).toBe(true);
+    expect(r.lines.some(l => /Constitution saving throw/.test(l.fragment))).toBe(false);
   });
 });
 

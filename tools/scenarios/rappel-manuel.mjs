@@ -18,7 +18,7 @@ Range: 60 feet
 Components: V, S
 Duration: Instantaneous
 
-A breath of frozen air rushes at one creature you can see within range. The target must make a Constitution saving throw. On a failed save, it takes 2d6 cold damage, or half as much damage on a successful one. Frost patterns spell out a word of your choice on the ground around the target, and they fade after 1 hour.`;
+A breath of frozen air rushes at one creature you can see within range. The target must succeed on a Constitution saving throw or take 2d6 cold damage. Dim light within 30 feet of the target becomes darkness.`;
 const pause = ms => new Promise(r => setTimeout(r, ms));
 
 export default {
@@ -51,7 +51,7 @@ export default {
     // By hand + not understood + proposals left unticked (none are unticked here: the window's default ticks).
     ctx.expect(created?.reminder?.on === true && (lines.length >= 1) && (lines.length >= left),
       `the reminder is stored, on, ${lines.length} line(s): ${JSON.stringify(lines)}`);
-    ctx.expect(lines.some(l => /Frost patterns|word of your choice/.test(l.fragment)), "the statement left by hand is quoted");
+    ctx.expect(lines.some(l => /Dim light within 30 feet/.test(l.fragment)), "the statement left by hand is quoted");
     ctx.expect(lines.every(l => l.fragment.length <= 241), "quotes are short");
 
     // --- In play: the Wizard casts it at the Zombie ------------------------------------------------------------------------
@@ -70,7 +70,7 @@ export default {
     ctx.expect(first.card.found, `the usage card exists (${first.used.usageMessageId}, type ${first.card.type})`);
     ctx.expect(first.card.present && /Left to handle by hand|À gérer à la main/.test(first.card.title ?? ""),
       `the reminder is attached to the card: "${first.card.title}", open ${first.card.open}`);
-    ctx.expect(first.card.lines.length === lines.length && first.card.lines.some(l => /Frost patterns/.test(l)), `its lines: ${JSON.stringify(first.card.lines)}`);
+    ctx.expect(first.card.lines.length === lines.length && first.card.lines.some(l => /Dim light/.test(l)), `its lines: ${JSON.stringify(first.card.lines)}`);
     ctx.expect(first.card.inLog, "and it shows in the chat log");
     const shown = await hb("rappel", { uuid: created.uuid });
     ctx.expect(shown.audience === "everyone", `audience: ${shown.audience}`);
