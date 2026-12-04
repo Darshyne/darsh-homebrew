@@ -342,6 +342,18 @@ span.dhb-mark-guess { color: var(--das-warn, var(--color-level-warning, #c90)); 
 .dhb-known-automated { border-left-color: var(--das-ok, var(--color-level-success, #393)); }
 .dhb-known-exists { border-left-color: var(--das-warn, var(--color-level-warning, #c90)); }
 .dhb-known-new { border-left-color: var(--das-accent, var(--color-warm-2, #c60)); }
+.dhb-known-ruleOnly { border-left-color: var(--das-ok, var(--color-level-success, #393)); }
+/* A rule already exists for the identifier: two choices, in the head of the review (apps/paste.mjs `#ruleChoice`). */
+.dhb-rule-choice { margin: 0.4rem 0 0; padding: 0.3rem 0.6rem 0.45rem; border: 1px solid var(--dnd5e-color-gold, #9f9275); border-radius: 6px; }
+.dhb-rule-choice > legend { padding: 0 0.3rem; font-weight: bold; }
+.dhb-rule-option { display: flex; align-items: flex-start; gap: 0.45rem; padding: 0.25rem 0.3rem; border-radius: 4px; cursor: var(--cursor-pointer, pointer); }
+.dhb-rule-option.active { background: var(--dnd5e-background-card, rgba(0, 0, 0, 0.05)); }
+.dhb-rule-option input { margin-top: 0.2rem; flex: none; }
+.dhb-rule-option .dhb-hint, .dhb-rule-option .dhb-warn { display: block; font-weight: normal; }
+.dhb-rule-choice .dhb-rule-missing, .dhb-rule-choice .dhb-rule-met { margin: 0 0 0.2rem 1.8rem; }
+.dhb-rule-choice .dhb-rule-missing[data-action] { cursor: var(--cursor-pointer, pointer); text-decoration: underline dotted; }
+.dhb-rule-note { margin: 0.2rem 0; font-style: italic; }
+.dhb-proposal-off { opacity: 0.6; }
 /* Animation and sound panel (apps/animation-panel.mjs): the window's theme variables, as the blocks above. */
 .dhb-animation { border: 1px solid var(--das-line, var(--color-border, #7a7971)); border-radius: 6px; padding: 0.5rem 0.75rem; display: flex; flex-direction: column; gap: 0.4rem; }
 .dhb-animation h4 { margin: 0; }
