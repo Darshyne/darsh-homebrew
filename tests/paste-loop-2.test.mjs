@@ -91,3 +91,14 @@ describe("DAS · Core §620: every clause in a group, bench pastes (invented tex
     expect(s.unread).toEqual([]);
   });
 });
+
+describe("family 9: teleportation and forced movement", () => {
+  it("proposes the teleport recipe ticked for a teleport anywhere within range, the pull of a weapon-like whip unticked", () => {
+    const hop = built(["Rift Hop", "Level 3 Conjuration", "Casting Time: Bonus Action", "Range: 120 feet", "Components: V", "Duration: Instantaneous",
+      "With a crack of thunder, you teleport yourself to an unoccupied space you can see within range. You can also teleport one willing creature."].join("\n"));
+    expect(hop.draft.proposals.find(p => p.type === "teleport")).toMatchObject({ state: "read", checked: true, values: { distance: 120 } });
+    const whip = built(["Bramble Lash", "Transmutation cantrip", "Casting Time: Action", "Range: 30 feet", "Components: V, S", "Duration: Instantaneous",
+      "Make a melee spell attack against the target. On a hit, the target takes 1d6 piercing damage, and if it is Large or smaller, you can pull it up to 10 feet closer to you."].join("\n"));
+    expect(whip.draft.proposals.find(p => p.type === "forcedMove")).toMatchObject({ checked: false, values: { mode: "pull", distance: 10 } });
+  });
+});
