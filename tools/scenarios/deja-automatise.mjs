@@ -56,19 +56,23 @@ export default {
 
   async run(ctx) {
     const hb = async (fn, args={}) => {
-      const r = await ctx.call("call-module-api", { moduleId: "darsh-homebrew", fn, args, waitMs: 15000 });
-      if ( !r.settled ) throw new Error(`darsh-homebrew.${fn}: no answer`);
+      // The connector waits 8 s at most per call: a longer function is waited for by its `callId`.
+      let r = await ctx.call("call-module-api", { moduleId: "darsh-homebrew", fn, args, waitMs: 8000 });
+      for ( let i = 0; (i < 8) && !r.settled && r.callId; i++ ) r = await ctx.call("call-module-api", { callId: r.callId, waitMs: 8000 });
+      if ( !r.settled ) throw new Error(`darsh-homebrew.${fn}: no answer (${JSON.stringify(r).slice(0, 300)})`);
       return r.result;
     };
-    const probe = await hb("collerRegle", { text: "x" }).catch(() => undefined);
-    if ( probe === undefined ) { ctx.log("no collerRegle (an older Homebrew): not applicable"); return; }
-    await hb("fermer");
-    await hb("retirer", { identifier: ID, deleteItem: true });
+    await hb("retirer", { identifier: ID, deleteItem: true }).catch(() => null);
     ctx.restore(() => hb("retirer", { identifier: ID, deleteItem: true }));
     ctx.restore(() => hb("fermer"));
 
     // --- 1. The review: two choices, no block ------------------------------------------------------------------------------
-    const seen = await hb("collerRegle", { text: TEXT, identifier: ID });
+    let seen;
+    try { seen = await hb("collerRegle", { text: TEXT, identifier: ID }); }
+    catch ( err ) {
+      if ( /not a function|no function|not found|introuvable/i.test(err.message) ) { ctx.log(`no collerRegle (an older Homebrew): not applicable — ${err.message}`); return; }
+      throw err;
+    }
     ctx.log(`banner: ${seen.known} · choice: ${seen.choiceText}`);
     ctx.expect(seen.choice && seen.options.map(o => `${o.value}:${o.checked}`).join() === "keep:true,replace:false",
       `two choices in the head, "keep" ticked (${JSON.stringify(seen.options)})`);
