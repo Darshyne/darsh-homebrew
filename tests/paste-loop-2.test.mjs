@@ -102,3 +102,16 @@ describe("family 9: teleportation and forced movement", () => {
     expect(whip.draft.proposals.find(p => p.type === "forcedMove")).toMatchObject({ checked: false, values: { mode: "pull", distance: 10 } });
   });
 });
+
+describe("family 10: walls and mind control", () => {
+  it("lists the wall and the Charmed behaviour by hand, with their reasons", async () => {
+    const { summaryOf } = await import("../module/scripts/core/summary.mjs");
+    const b = built(`${H("Wall of Embers", "Level 4 Evocation")}\nA glowing wall of embers springs into existence at a point you choose within range. The wall provides Three-Quarters Cover.`);
+    const s = summaryOf(b.reading, b.draft, b.fields, { catalogue });
+    expect(s.manual.filter(m => m.kind === "wall").map(m => m.reason)).toEqual(["noRecipe", "noRecipe"]);
+    const c = built(`${H("Velvet Bond", "Level 2 Enchantment")}\nA creature you can see within range must succeed on a Wisdom saving throw or have the Charmed condition for the duration. While Charmed in this way, the target regards you as a friendly acquaintance.`);
+    const t = summaryOf(c.reading, c.draft, c.fields, { catalogue });
+    expect(t.manual.find(m => m.kind === "conditionBehaviour")).toMatchObject({ reason: "engineCannot" });
+    expect(t.unread).toEqual([]);
+  });
+});
