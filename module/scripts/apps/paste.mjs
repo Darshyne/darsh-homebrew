@@ -28,6 +28,7 @@ import { iconRow, bindIconRow } from "./icon-row.mjs";
 import { creaturesSoon, soonBadge, warnCreaturesSoon } from "./soon.mjs";
 import { reminderFrom } from "../core/reminder.mjs";
 import { reminderForPasted } from "../runtime/reminder.mjs";
+import { reminderOffHint } from "./reminder-card.mjs";
 
 const { ApplicationV2 } = foundry.applications.api;
 
@@ -402,6 +403,7 @@ export class PasteWindow extends ApplicationV2 {
     return `<div class="dhb-reminder-option">
         <label class="dhb-check"><input type="checkbox" data-state-remind ${this.paste.remind ? "checked" : ""}> <i class="fa-solid fa-hand" inert></i> ${escape(loc("Rappel.Option"))}</label>
         <p class="dhb-hint">${escape(loc("Rappel.OptionAide", { n }))}</p>
+        ${reminderOffHint()}
       </div>`;
   }
 

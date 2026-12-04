@@ -8,7 +8,7 @@
  */
 import { MODULE_ID } from "../shared.mjs";
 import { reminderFrom, reminderOf, remindsNow, withoutAutomated } from "../core/reminder.mjs";
-import { creationOf, saveCreation } from "../adapter/store.mjs";
+import { creationOf, saveCreation, remindersOn } from "../adapter/store.mjs";
 import { summaryOfPasted, creationIdOf } from "./reader.mjs";
 
 /** The flag's key under the module's flags. */
@@ -28,15 +28,15 @@ export function reminderForPasted(result, fields, { on=true }={}) {
 }
 
 /**
- * The reminder to show with this item's card, or null (none, empty, or switched off — on the item, or by the GM for its creation).
- * Synchronous: called while a chat message is drawn.
+ * The reminder to show with this item's card, or null (none, empty, or switched off — for the whole world by the module option, on
+ * the item, or by the GM for its creation). Synchronous: called while a chat message is drawn.
  */
 export function reminderShown(item) {
   const raw = reminderFlagOf(item);
   if ( !raw ) return null;
   const id = creationIdOf(item);
   const stored = id ? creationOf(id)?.reminder : undefined;
-  return remindsNow(raw, stored) ? reminderOf(raw) : null;
+  return remindsNow(raw, stored, { enabled: remindersOn() }) ? reminderOf(raw) : null;
 }
 
 /** Is the reminder of this creation on, as the creator shows it (the record's switch, else the item's)? */

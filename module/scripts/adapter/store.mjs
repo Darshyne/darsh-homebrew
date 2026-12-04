@@ -39,6 +39,35 @@ export function registerSettings(onChange) {
   game.settings.register(MODULE_ID, CREATURES_PACK_SETTING, { scope: "world", config: false, type: String, default: "" });
 }
 
+/**
+ * The world option "Reminder cards" (GM, DAS settings window, Homebrew's Workshop tab): off, no "left to handle by hand" block
+ * on any usage card, for anyone. The reminders stored on items and records are left as they are.
+ */
+export const REMINDERS_SETTING = "reminderCards";
+
+let remindersRegistered = false;
+
+/** @param {Function} onChange  called on every client when the GM switches the option */
+export function registerReminderSetting(onChange) {
+  if ( remindersRegistered ) return;
+  remindersRegistered = true;
+  game.settings.register(MODULE_ID, REMINDERS_SETTING, {
+    name: "DHB.Reglages.Rappel.Nom", hint: "DHB.Reglages.Rappel.Aide",
+    scope: "world", config: true, type: Boolean, default: true, onChange
+  });
+}
+
+/** Is the reminder in chat on for this world? (On when the option is not registered yet.) */
+export function remindersOn() {
+  try { return game.settings.get(MODULE_ID, REMINDERS_SETTING) !== false; }
+  catch { return true; }
+}
+
+/** Sets the world option (GM). */
+export async function setRemindersOn(on) {
+  return game.settings.set(MODULE_ID, REMINDERS_SETTING, !!on);
+}
+
 export function readStore() {
   return normalizeStore(game.settings.get(MODULE_ID, STORE_SETTING));
 }

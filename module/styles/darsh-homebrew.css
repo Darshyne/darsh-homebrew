@@ -60,6 +60,8 @@
 .dhb-error { color: var(--das-ko, var(--color-level-error, #c33)); }
 .dhb-error ul { margin: 0.2rem 0 0; }
 .dhb-warn { color: var(--das-warn, var(--color-level-warning, #c90)); }
+/* Under a reminder switch: the world option "Reminder cards" is off. */
+.dhb-hint.dhb-reminder-off { color: var(--das-warn, var(--color-level-warning, #c90)); }
 .dhb-ok { color: var(--das-ok, var(--color-level-success, #393)); margin: 0; }
 
 .directory .header-actions .dhb-library-open { flex: 0 0 100%; }

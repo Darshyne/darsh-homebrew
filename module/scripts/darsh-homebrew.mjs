@@ -6,7 +6,7 @@
  */
 import { MODULE_ID, loc, DAS_ENTRY, DAS_ENTRY_DONE, dasEntriesLast } from "./shared.mjs";
 import { entryDone, actorEntryDone } from "./core/verdict.mjs";
-import { registerSettings, readStore, creationOf, readConditions } from "./adapter/store.mjs";
+import { registerSettings, readStore, creationOf, readConditions, registerReminderSetting, remindersOn, setRemindersOn } from "./adapter/store.mjs";
 import * as anim from "./adapter/animations.mjs";
 import { choiceOf } from "./core/animations.mjs";
 import { install, homebrewPack } from "./adapter/compendium.mjs";
@@ -32,7 +32,7 @@ import * as engine from "./adapter/engine.mjs";
 import * as workshop from "./runtime/workshop.mjs";
 import { creaturesEnabled } from "./core/features.mjs";
 import { creaturesSoon, warnCreaturesSoon } from "./apps/soon.mjs";
-import { decorateUsageCard, REMINDER_AUDIENCE } from "./apps/reminder-card.mjs";
+import { decorateUsageCard, redrawUsageCards, REMINDER_AUDIENCE } from "./apps/reminder-card.mjs";
 import * as reminders from "./runtime/reminder.mjs";
 import * as conditions from "./runtime/conditions.mjs";
 import { ConditionCreator } from "./apps/condition-creator.mjs";
@@ -43,6 +43,13 @@ listenForStatuses();
 
 Hooks.once("init", () => {
   registerSettings(() => refresh());
+  // The world option "Reminder cards": switched, the cards on screen and the open paste / creator windows are drawn again.
+  registerReminderSetting(() => {
+    redrawUsageCards();
+    for ( const app of foundry.applications.instances.values() ) {
+      if ( (app instanceof PasteWindow) || (app instanceof Creator) ) app.render();
+    }
+  });
   registerRegistry();
   recognize.registerRecognition();
 });
@@ -58,7 +65,7 @@ Hooks.once("setup", () => {
       // Moteur ≥ §291 : l'atelier ferme la rangée des modules, à droite, ses outils en grandes cartes (ignoré par un moteur plus ancien).
       tab: { end: true, kind: "workshop", icon: "fa-solid fa-flask" },
       menu: { name: "DHB.Reglages.Menu.Nom", label: "DHB.Reglages.Menu.Bouton", hint: "DHB.Reglages.Menu.Aide", icon: "fa-solid fa-flask" },
-      tabs: [{ id: "workshop", icon: "fa-solid fa-flask", label: "DHB.Reglages.Onglet", keys: [], tools: [
+      tabs: [{ id: "workshop", icon: "fa-solid fa-flask", label: "DHB.Reglages.Onglet", keys: ["reminderCards"], tools: [
         // The workshop's home first: everything Homebrew holds, from which creating, pasting and the packs are one click away.
         { id: "library", icon: "fa-solid fa-book-open", name: "DHB.Reglages.Bibliotheque.Nom", hint: "DHB.Reglages.Bibliotheque.Aide",
           button: "DHB.Reglages.Bibliotheque.Bouton", open: () => LibraryWindow.open() },
@@ -279,6 +286,44 @@ Hooks.once("ready", () => {
         await new Promise(resolve => setTimeout(resolve, 200));
         return { found: true, stored: creationOf(identifier)?.reminder ?? null, checked: !!app.element?.querySelector("[data-reminder]")?.checked,
           texte: app.element?.querySelector(".dhb-reminder-switch")?.innerText ?? null };
+      },
+      /**
+       * The world option "Reminder cards" (`reminderCards`): with `on`, set it (GM) and wait for the cards on screen to be drawn
+       * again; returns the option and, with `messageId`, whether that card in the chat log carries the block now.
+       */
+      rappelOption: async ({ on, messageId=null }={}) => {
+        if ( typeof on === "boolean" ) {
+          await setRemindersOn(on);
+          await new Promise(resolve => setTimeout(resolve, 600));
+        }
+        const inLog = messageId ? !!document.querySelector(`#chat [data-message-id="${messageId}"] .dhb-reminder, .chat-log [data-message-id="${messageId}"] .dhb-reminder`) : null;
+        return { on: remindersOn(), inLog };
+      },
+      /**
+       * The DAS settings window opened on Homebrew's tab, as the GM finds it: whether the "Reminder cards" option shows there, and the
+       * text around it. `close`: closed after reading (default).
+       */
+      rappelReglages: async ({ close=true }={}) => {
+        // `close: "only"`: closes a window left open by an earlier call (a screenshot was taken meanwhile).
+        if ( close === "only" ) { await foundry.applications.instances.get("das-settings")?.close(); return { closed: true }; }
+        const app = await engine.openSettings(MODULE_ID);
+        if ( !app ) return { found: false, reason: "no api.settings.open" };
+        const sel = `[data-key="${MODULE_ID}.reminderCards"]`;
+        for ( let i = 0; (i < 30) && !app.element?.querySelector(sel); i++ ) await new Promise(resolve => setTimeout(resolve, 100));
+        const row = app.element?.querySelector(sel)?.closest(".das-settings__row") ?? app.element?.querySelector(sel) ?? null;
+        const input = row?.querySelector("input[type=checkbox]") ?? null;
+        const out = { found: !!row, texte: row?.innerText ?? null, checked: input ? input.checked : null,
+          content: app.element?.querySelector(".das-settings__content")?.innerText?.slice(0, 1500) ?? null };
+        if ( close ) await app.close();
+        return out;
+      },
+      /** The creator of `identifier`, opened without touching anything: its reminder switch, its text and the "option off" hint. */
+      rappelCreateur: async ({ identifier }) => {
+        const app = await Creator.open(identifier);
+        for ( let i = 0; (i < 30) && !app?.element?.querySelector("[data-reminder]"); i++ ) await new Promise(resolve => setTimeout(resolve, 100));
+        const box = app?.element?.querySelector(".dhb-reminder-switch");
+        return { found: !!box, checked: !!box?.querySelector("[data-reminder]")?.checked, texte: box?.innerText ?? null,
+          offHint: !!box?.querySelector(".dhb-reminder-off") };
       },
       // --- Creatures "coming soon" (core/features.mjs) -------------------------------------------------------------------------------
       /**
