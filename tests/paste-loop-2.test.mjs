@@ -32,3 +32,15 @@ describe("family 7: area wordings", () => {
     expect(draft.proposals.find(p => p.type === "difficultTerrain")?.state).toBe("read");
   });
 });
+
+describe("family 8: choice modes", () => {
+  it("keeps each option's proposals apart and lists the choice by hand", async () => {
+    const { summaryOf } = await import("../module/scripts/core/summary.mjs");
+    const { reading, fields, draft } = built(`${H("Twin Hex", "Level 2 Enchantment")}\nWhen you cast the spell, choose one of the following effects.\nAshen Veil. Each creature in a 20-foot-radius Sphere must succeed on a Wisdom saving throw or have the Blinded condition until the end of your next turn.\nIron Weight. Each creature in the Sphere must succeed on a Wisdom saving throw or have the Prone condition.`);
+    const statuses = draft.proposals.filter(p => p.type === "outcomeStatus");
+    expect(statuses.map(p => p.option?.label)).toEqual(["Ashen Veil", "Iron Weight"]);
+    const summary = summaryOf(reading, draft, fields, { catalogue });
+    expect(summary.manual.find(m => m.kind === "choice")).toMatchObject({ reason: "noRecipe" });
+    expect(summary.automated.filter(a => a.option).length).toBe(2);
+  });
+});

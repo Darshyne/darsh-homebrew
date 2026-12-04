@@ -85,7 +85,9 @@ export function draftFrom(reading, { catalogue={} }={}) {
     const values = { ...defaults(recipe), ...(isObject(m.recipeValues) ? structuredClone(m.recipeValues) : {}) };
     // Two readings of one rule that differ by their moments only (a save repeated at the end of each turn AND on damage) are
     // one recipe; a recipe that can only be set once per item keeps its first reading.
-    const twin = proposals.find(p => (p.type === m.recipe) && (p.state === state) && (p.reason === reason)
+    // §619 of DAS · Core: a rule read inside one option of a choice stays that option's (never merged with another option's).
+    const option = m.option ? { index: m.option.index, label: m.option.label ?? null } : null;
+    const twin = proposals.find(p => (p.type === m.recipe) && (p.state === state) && (p.reason === reason) && ((p.option?.index ?? -1) === (option?.index ?? -1))
       && (recipe.unique || (Array.isArray(p.values.moments) && Array.isArray(values.moments))));
     if ( twin ) {
       if ( Array.isArray(twin.values.moments) && Array.isArray(values.moments) ) twin.values.moments = [...new Set([...twin.values.moments, ...values.moments])];
@@ -94,7 +96,7 @@ export function draftFrom(reading, { catalogue={} }={}) {
       continue;
     }
     proposals.push({ id: proposals.length, type: m.recipe, values, state, checked: state === "read", reason, kinds: [m.kind],
-      fragments: m.fragment ? [m.fragment] : [], missing });
+      fragments: m.fragment ? [m.fragment] : [], missing, option });
   }
   return {
     version: DRAFT_VERSION, fingerprint: (typeof reading?.fingerprint === "string") ? reading.fingerprint : "",

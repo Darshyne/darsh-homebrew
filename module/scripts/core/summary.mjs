@@ -70,7 +70,7 @@ export function summaryOf(reading, draft, fields, { catalogue={} }={}) {
     if ( Number.isInteger(m?.start) && Number.isInteger(m?.end) && (m.end > m.start) ) out.spans.push({ start: m.start, end: m.end, group });
   };
   for ( const p of draft?.proposals ?? [] ) {
-    out.automated.push({ proposal: p.id, type: p.type, values: p.values, state: p.state, checked: !!p.checked, reason: p.reason ?? null, fragments: [...p.fragments] });
+    out.automated.push({ proposal: p.id, type: p.type, values: p.values, state: p.state, checked: !!p.checked, reason: p.reason ?? null, fragments: [...p.fragments], option: p.option ?? null });
   }
   for ( const m of reading?.mechanics ?? [] ) {
     const { status, reason } = statusOf(m);
@@ -91,7 +91,7 @@ export function summaryOf(reading, draft, fields, { catalogue={} }={}) {
     const why = (status === "recipe") ? "noRecipe" : (MANUAL_REASONS.includes(reason) ? reason : "engineCannot");
     // Already done by the item's data or a rule DAS · Core reads: nothing left to do.
     if ( m.covered ) continue;
-    out.manual.push({ kind: m.kind, reason: why, fragment: m.fragment ?? "" });
+    out.manual.push({ kind: m.kind, reason: why, fragment: m.fragment ?? "", option: m.option ?? null });
     span(m, "manual");
   }
   for ( const u of reading?.unread ?? [] ) {

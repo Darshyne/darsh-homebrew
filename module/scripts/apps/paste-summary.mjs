@@ -17,6 +17,8 @@ function mechanicLabel(kind) {
 
 const has = key => game.i18n.has(`DND5ECOMBAT.${key}`);
 const config = (table, key) => labelOf(CONFIG.DND5E?.[table]?.[key]) || key;
+/** §619 of DAS · Core: which option of a choice a line belongs to ("Option: Great Tree", "One of the options"). */
+const optionTag = option => option ? `<span class="dhb-sum-option">${escape(option.label ? loc("Coller.Option", { label: option.label }) : loc("Coller.OptionSansNom"))}</span>` : "";
 const quote = fragment => fragment ? `<q class="dhb-sum-quote">${escape(fragment)}</q>` : "";
 
 /** One value of a recipe field, in words. */
@@ -73,14 +75,14 @@ export function summaryBlock(summary) {
   const lines = {
     automated: summary.automated.map(a => `<li class="dhb-sum-line dhb-proposal-${a.state}">
         <label><input type="checkbox" data-proposal="${a.proposal}" ${a.checked ? "checked" : ""}>
-          <strong>${escape(engineLoc(`Recette.${a.type}.Nom`))}</strong>
+          <strong>${escape(engineLoc(`Recette.${a.type}.Nom`))}</strong>${optionTag(a.option)}
           <span class="dhb-proposal-state">${escape(loc(`Lecture.Etat.${a.state}`))}${a.reason ? ` — ${escape(loc(`Lecture.Raison.${a.reason}`))}` : ""}</span></label>
         ${valuesLine(a.type, a.values) ? `<span class="dhb-sum-values">${escape(valuesLine(a.type, a.values))}</span>` : ""}
         ${a.fragments.map(quote).join("")}
       </li>`),
     sheet: summary.sheet.map(n => `<li class="dhb-sum-line"><strong>${escape(mechanicLabel(n.kind))}</strong>
         ${nativeLine(n.kind, n.values) ? `<span class="dhb-sum-values">${escape(nativeLine(n.kind, n.values))}</span>` : ""}${quote(n.fragment)}</li>`),
-    manual: summary.manual.map(m => `<li class="dhb-sum-line"><strong>${escape(mechanicLabel(m.kind))}</strong>
+    manual: summary.manual.map(m => `<li class="dhb-sum-line"><strong>${escape(mechanicLabel(m.kind))}</strong>${optionTag(m.option)}
         <span class="dhb-sum-reason">${escape(loc(`Coller.Raison.${m.reason}`))}</span>${quote(m.fragment)}</li>`),
     unread: summary.unread.map(u => `<li class="dhb-sum-line">${quote(u.fragment)}</li>`)
   };
@@ -88,6 +90,7 @@ export function summaryBlock(summary) {
       <h5><i class="fa-solid ${ICONS[g]}" inert></i> ${escape(loc(`Coller.Groupe.${g}`))} <span class="dhb-sum-count">${(g === "automated") ? `${c.automated}/${c.proposed}` : c[g]}</span></h5>
       ${lines[g].length ? `<ul>${lines[g].join("")}</ul>` : `<p class="dhb-hint">${escape(loc(`Coller.GroupeVide.${g}`))}</p>`}
       ${(g === "automated") && lines[g].length ? `<p class="dhb-hint">${escape(loc("Coller.CocherAide"))}</p>` : ""}
+      ${(g === "automated") && summary.automated.some(a => a.option) ? `<p class="dhb-hint">${escape(loc("Coller.OptionsAide"))}</p>` : ""}
     </section>`).join("");
   return `<section class="dhb-summary">
       <h4 class="dhb-sum-head">${escape(loc("Coller.Bilan", { automated: c.automated, sheet: c.sheet, manual: c.manual, unread: c.unread }))}</h4>

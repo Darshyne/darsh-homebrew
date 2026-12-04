@@ -385,6 +385,7 @@ span.dhb-mark-guess { color: var(--das-warn, var(--color-level-warning, #c90)); 
 .dhb-sum-line label { display: flex; align-items: baseline; gap: 0.35rem; flex-wrap: wrap; }
 .dhb-sum-line input[type=checkbox] { margin: 0; flex: 0 0 auto; }
 .dhb-sum-values, .dhb-sum-reason { opacity: 0.85; }
+.dhb-sum-option { margin-inline-start: 0.4em; padding: 0 0.35em; border: 1px solid currentColor; border-radius: 3px; font-size: 0.85em; opacity: 0.8; }
 .dhb-sum-reason { font-style: italic; }
 .dhb-sum-quote { display: block; opacity: 0.75; font-style: italic; border-left: 2px solid var(--dhb-g); padding-left: 0.4rem; quotes: "« " " »"; }
 .dhb-sum-quote::before { content: open-quote; } .dhb-sum-quote::after { content: close-quote; }
