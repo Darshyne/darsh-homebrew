@@ -10,7 +10,8 @@
 import { MODULE_ID, log } from "../shared.mjs";
 import { compileTable, suggestIdentifier } from "../core/creations.mjs";
 import { parseJson, summarizeImport, withPack, withoutPack, withEnabled, packStatus, buildPack, packToJson, packFileName, ENGINE_ID } from "../core/packs.mjs";
-import { readStore, readPacks, savePacks } from "../adapter/store.mjs";
+import { citedConditions } from "../core/conditions.mjs";
+import { readStore, readPacks, savePacks, readConditions } from "../adapter/store.mjs";
 import { homebrewPack } from "../adapter/compendium.mjs";
 import * as engine from "../adapter/engine.mjs";
 import * as anim from "../adapter/animations.mjs";
@@ -21,9 +22,19 @@ export function previewPack(input) {
   const { raw, errors } = (typeof input === "string") ? parseJson(input) : { raw: input, errors: [] };
   if ( errors.length ) return { pack: null, errors, ruleErrors: {}, warnings: [], canImport: false };
   return summarizeImport(raw, {
-    engine: { ...engine.validators(), ...anim.validators() }, store: readPacks(), env: engine.environment(),
-    creations: Object.keys(readStore().entries), builtin: engine.builtinIds()
+    engine: { ...engine.validators(), ...anim.validators(), validateCondition }, store: readPacks(), env: engine.environment(),
+    creations: Object.keys(readStore().entries), builtin: engine.builtinIds(), worldConditions: Object.keys(readConditions().entries)
   });
+}
+
+/**
+ * DAS · Core's verdict on one condition of a pack, as it would be declared: under the pack's source, beside the pack's other
+ * conditions (it may count as one of them). Without a DAS · Core that declares statuses, only the shape is checked.
+ */
+function validateCondition(definition, pack) {
+  if ( !engine.statusesSupported() ) return [];
+  const beside = Object.keys(pack?.conditions ?? {});
+  return engine.validateStatus(definition, { source: `pack:${pack?.id}`, beside });
 }
 
 /**
@@ -69,6 +80,7 @@ export function listPacks() {
     return {
       id: pack.id, title: pack.title, version: pack.version, authors: pack.authors, license: pack.license,
       enabled: rec.enabled, importedAt: rec.importedAt, ruleCount: Object.keys(pack.rules).length,
+      conditionCount: Object.keys(pack.conditions ?? {}).length,
       sourceCount: Object.keys(pack.sources ?? {}).length, aliasCount: Object.keys(pack.aliases ?? {}).length, itemCount: pack.itemCount ?? 0, modules: pack.requires?.modules ?? [],
       ...packStatus(rec, env), registered: registered[`pack:${pack.id}`] ?? []
     };
@@ -88,9 +100,9 @@ export async function exportImportedPack(id) {
 /**
  * Un pack tiré de créations de l'atelier : leurs règles (base gardée et recettes, compilées et validées par le moteur), et, si
  * demandé, leurs items. Une création en erreur, ou sans règle, n'y va pas (dite dans `skipped`).
- * @returns {Promise<{name: string, text: string, pack: object, skipped: Record<string, string[]>}>}
+ * @returns {Promise<{name: string, text: string, pack: object, skipped: Record<string, string[]>, conditions: string[]}>}
  */
-export async function exportCreations({ identifiers, id, title, version="1.0.0", authors, license="MIT", includeItems=true }) {
+export async function exportCreations({ identifiers, id, title, version="1.0.0", authors, license="MIT", includeItems=true, conditions=[] }) {
   const all = readStore();
   const chosen = { v: all.v, entries: Object.fromEntries((identifiers ?? Object.keys(all.entries)).filter(i => all.entries[i]).map(i => [i, all.entries[i]])) };
   const { table, errors } = compileTable(chosen, engine.build, engine.validate);
@@ -102,14 +114,18 @@ export async function exportCreations({ identifiers, id, title, version="1.0.0",
     if ( item ) documents.push(cleanDocument(item.toObject()));
   }
   const env = engine.environment();
+  // Format 3: the custom conditions the exported rules cite come along, with those asked for by name (`conditions`).
+  const world = readConditions().entries;
+  const joined = [...new Set([...citedConditions(table, world), ...citedConditions(conditions, world)])].sort();
   const pack = buildPack({
     id: id || suggestIdentifier(title) || "homebrew-pack", title: title || id, version,
     authors: authors ?? [game.user.name], license, contentVersion: env.contentVersion,
     engineRange: `>=${env.engineVersion}`, rules: table, documents,
+    conditions: Object.fromEntries(joined.map(c => [c, world[c]])),
     // The look of each exported creation (chosen, or inherited from its model), read by DAS · Animations on import.
     animations: Object.fromEntries(Object.entries(creationAnimations(chosen)).filter(([i]) => table[i]))
   });
-  return { name: packFileName(pack), text: packToJson(pack), pack, skipped };
+  return { name: packFileName(pack), text: packToJson(pack), pack, skipped, conditions: joined };
 }
 
 /** Donne un fichier à enregistrer au navigateur. */

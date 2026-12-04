@@ -10,9 +10,9 @@
  *  2. Imported: the engine received the alias with the table; the copy is read under `fire-bolt`, the rule names its own attack
  *     id; the verdict (and its window) says "alias" and names the pack.
  *  3. In play: the copy hits and deals no damage, and so does the original Fire Bolt. Same rule, same result.
- *  4. Disabled: the copy is itself again. Enabled, exported: the file is in format 2 with its aliases, and reads back.
+ *  4. Disabled: the copy is itself again. Enabled, exported: the file is in the current format (3 since custom conditions) with its aliases, and reads back.
  *  5. A second pack sending the same identifier elsewhere: the conflict is told. An alias of an identifier DAS · Core ships
- *     content for: refused. A format 1 pack still imports (read as format 2 without aliases).
+ *     content for: refused. A format 1 pack still imports (read in the current format, without aliases).
  * Removes the packs and the lent item.
  *
  * Needs an engine with aliases (`api.content.aliases`): skipped otherwise.
@@ -90,9 +90,9 @@ export default {
 
     // --- 1. Summary ---------------------------------------------------------------------------------------------------------
     const sum = await hb("paquetApercu", { json: text(pack()) });
-    ctx.expect(sum.canImport && sum.pack.formatVersion === 2 && sum.ruleCount === 2 && sum.aliasCount === 1
+    ctx.expect(sum.canImport && sum.pack.formatVersion >= 2 && sum.ruleCount === 2 && sum.aliasCount === 1
       && text(sum.aliases) === text([{ alias: COPY, target: ENGINE }]),
-      `summary: importable, format 2, 2 rules, 1 alias (${text({ canImport: sum.canImport, errors: sum.errors, ruleErrors: sum.ruleErrors, aliases: sum.aliases })})`);
+      `summary: importable, read in the current format (2 or later), 2 rules, 1 alias (${text({ canImport: sum.canImport, errors: sum.errors, ruleErrors: sum.ruleErrors, aliases: sum.aliases })})`);
     ctx.expect(!sum.aliasConflicts.length && !sum.aliasShadows.length, "summary: the alias meets nothing else");
     const covered = sum.coverage.find(c => c.identifier === COVERED);
     ctx.expect(sum.coverage.length === 1 && covered?.shipped.includes("saveIgnoresCover") && covered.same.includes("saveIgnoresCover"),
@@ -143,8 +143,8 @@ export default {
     ctx.expect((await hb("moteur", { uuid }))?.identifier === ENGINE, "enabled: the alias is back");
     const file = await hb("paquetExporter", { id: PACK });
     const back = JSON.parse(file?.text ?? "{}");
-    ctx.expect(back.formatVersion === 2 && back.aliases?.[COPY] === ENGINE && text(back.rules?.[ENGINE]) === text({ noDamage: ["@attack"] }),
-      `export: format 2, alias and rule by role as written (${file?.name})`);
+    ctx.expect(back.formatVersion >= 2 && back.aliases?.[COPY] === ENGINE && text(back.rules?.[ENGINE]) === text({ noDamage: ["@attack"] }),
+      `export: current format (2 or later), alias and rule by role as written (${file?.name})`);
     const again = await hb("paquetApercu", { json: file.text });
     ctx.expect(again.canImport && again.decision === "same", "the exported file reads back (same version)");
 
@@ -158,7 +158,7 @@ export default {
       `an alias of an identifier DAS · Core ships content for is refused (${taken.errors.map(e => e.data?.errors ?? e.code).join(" ; ")})`);
     const { aliases, ...v1 } = pack({ id: OLD, title: "Alias test pack (format 1)", formatVersion: 1, rules: { [COPY]: { recast: true } } });
     const old = await hb("paquetApercu", { json: text(v1) });
-    ctx.expect(old.canImport && old.pack.formatVersion === 2 && old.aliasCount === 0, `a format 1 pack is read as format 2 without aliases (${text(old.errors)})`);
+    ctx.expect(old.canImport && old.pack.formatVersion >= 2 && old.aliasCount === 0, `a format 1 pack is read in the current format, without aliases (${text(old.errors)})`);
 
     // --- Removed ------------------------------------------------------------------------------------------------------------
     await hb("paquetRetirer", { id: PACK });

@@ -110,18 +110,76 @@ describe("migration du format", () => {
     expect(migratePack(current).pack).toEqual(current);
   });
 
-  it("format 1 → 2: a format 1 pack is read as a format 2 pack without aliases", () => {
-    expect(FORMAT_VERSION).toBe(2);
-    expect(Object.keys(FORMAT_MIGRATIONS)).toEqual(["1"]);
+  it("format 1 → 3: a format 1 pack is read as a format 3 pack without aliases or conditions", () => {
+    expect(FORMAT_VERSION).toBe(3);
+    expect(Object.keys(FORMAT_MIGRATIONS)).toEqual(["1", "2"]);
     const { pack: migrated, errors } = migratePack(pack());
     expect(errors).toEqual([]);
-    expect(migrated).toEqual({ ...pack(), formatVersion: 2, aliases: {} });
+    expect(migrated).toEqual({ ...pack(), formatVersion: 3, aliases: {} });
     // A key named `aliases` in a format 1 file meant nothing then (unknown key, ignored): it is not promoted.
     expect(migratePack(pack({ aliases: { "poing-essai": "fire-bolt" } })).pack.aliases).toEqual({});
     const read = readPack(pack(), engine);
     expect(read.errors).toEqual([]);
-    expect(read.pack.formatVersion).toBe(2);
+    expect(read.pack.formatVersion).toBe(3);
     expect(read.pack.aliases).toEqual({});
+  });
+
+  it("format 2 → 3: a key named `conditions` in a format 2 file meant nothing then, it is not promoted", () => {
+    const { pack: migrated, errors } = migratePack(pack({ formatVersion: 2, aliases: {}, conditions: { glued: { name: "Glued" } } }));
+    expect(errors).toEqual([]);
+    expect(migrated.formatVersion).toBe(3);
+    expect(migrated.conditions).toBeUndefined();
+  });
+});
+
+describe("format 3: custom conditions", () => {
+  const v3 = (over={}) => pack({ formatVersion: 3, aliases: {}, ...over });
+  const glued = { name: "Glued", kind: "condition", statuses: ["restrained"], effects: ["noMovement"] };
+
+  it("reads the conditions of a pack, normalized, and stores them with it", () => {
+    const read = readPack(v3({ conditions: { glued } }), engine);
+    expect(read.errors).toEqual([]);
+    expect(read.pack.conditions.glued).toMatchObject({ name: "Glued", kind: "condition", hud: true, statuses: ["restrained"], immunity: true });
+    // A pack may hold conditions only.
+    expect(readPack(v3({ rules: {}, sources: {}, conditions: { glued } }), engine).errors).toEqual([]);
+    expect(readPack(v3({ rules: {}, sources: {} }), engine).errors.map(e => e.code)).toContain("RulesEmpty");
+  });
+
+  it("refuses the import on a wrong condition: bad identifier, no name, or one DAS · Core refuses", () => {
+    expect(readPack(v3({ conditions: { "bad-id": glued } }), engine).errors.map(e => e.code)).toContain("Conditions");
+    expect(readPack(v3({ conditions: { glued: { kind: "marker" } } }), engine).errors.map(e => e.code)).toContain("Conditions");
+    const refusing = { ...engine, validateCondition: (definition, p) => (definition.id === "glued" ? [`refused in ${p.id}`] : []) };
+    const read = readPack(v3({ conditions: { glued, free: { name: "Free" } } }), refusing);
+    expect(read.errors.find(e => e.code === "Conditions").data.errors).toContain("refused in pack-essai");
+  });
+
+  it("the import summary names the conditions and the identifiers another source declares too", () => {
+    const store = withPack(normalizePacksStore(null), readPack(v3({ id: "autre-pack", conditions: { glued } }), engine).pack);
+    const s = summarizeImport(v3({ conditions: { glued, marked: { name: "Marked", kind: "marker" } } }),
+      { engine, store, env: env({ statusesSupported: true }), worldConditions: ["marked"] });
+    expect(s.canImport).toBe(true);
+    expect(s.conditionCount).toBe(2);
+    expect(s.conditions).toEqual([{ identifier: "glued", name: "Glued" }, { identifier: "marked", name: "Marked" }]);
+    expect(s.conditionConflicts).toEqual([
+      { identifier: "glued", sources: ["pack:autre-pack", "pack:pack-essai"] },
+      { identifier: "marked", sources: ["pack:pack-essai", "world"] }]);
+  });
+
+  it("a DAS · Core that declares no statuses weakens the pack, said by its state", () => {
+    const rec = { pack: readPack(v3({ conditions: { glued } }), engine).pack, enabled: true };
+    expect(packStatus(rec, env({ statusesSupported: false })).warnings.map(w => w.code)).toContain("ConditionsUnsupported");
+    expect(packStatus(rec, env({ statusesSupported: true })).warnings.map(w => w.code)).not.toContain("ConditionsUnsupported");
+    expect(STATUS_CODES).toContain("ConditionsUnsupported");
+  });
+
+  it("build and write: the conditions travel in the file, sorted, and come back the same", () => {
+    const built = buildPack({ id: "p", title: "P", contentVersion: 1, rules: {}, conditions: { zed: { name: "Zed" }, glued } });
+    const text = packToJson(built);
+    expect(Object.keys(JSON.parse(text).conditions)).toEqual(["glued", "zed"]);
+    const back = readPack(JSON.parse(text), engine);
+    expect(back.errors).toEqual([]);
+    expect(back.pack.conditions.glued.statuses).toEqual(["restrained"]);
+    expect(registrationPlan(withPack(normalizePacksStore(null), back.pack), env({ statusesSupported: true }))[0].conditions).toHaveProperty("glued");
   });
 });
 
@@ -378,7 +436,7 @@ describe("export", () => {
     expect(Object.keys(JSON.parse(withAliases).aliases)).toEqual(["bb-autre", "zz-autre"]);
     // A pack stored before format 2 (no `aliases`) is exported in format 2.
     const { aliases: _none, ...stored } = { ...built, formatVersion: 1 };
-    expect(JSON.parse(packToJson(stored))).toMatchObject({ formatVersion: 2, aliases: {} });
+    expect(JSON.parse(packToJson(stored))).toMatchObject({ formatVersion: 3, aliases: {} });
     expect(back.items.documents).toHaveLength(1);
     expect(back.requires).toEqual({ "dnd5e-combat": ">=0.267.0", modules: [] });
     expect(packFileName(back)).toBe("mes-creations-1.0.0.das-pack.json");

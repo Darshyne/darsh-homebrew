@@ -9,8 +9,9 @@
  */
 import { MODULE_ID, loc, engineLoc } from "../shared.mjs";
 import { compileTable, suggestIdentifier } from "../core/creations.mjs";
-import { creationRow, packItemRow, actorRow, creatureRow, countCopies, copyIdentifier, kindOf } from "../core/library.mjs";
-import { readStore, readPacks, creationOf, readCreatures } from "../adapter/store.mjs";
+import { creationRow, packItemRow, actorRow, creatureRow, conditionRow, countCopies, copyIdentifier, kindOf } from "../core/library.mjs";
+import { listConditions } from "./conditions.mjs";
+import { readStore, readPacks, creationOf, readCreatures, readConditions } from "../adapter/store.mjs";
 import { creaturesPack } from "../adapter/creatures-pack.mjs";
 import { homebrewPack, itemExists } from "../adapter/compendium.mjs";
 import { createCreation, saveAutomation, identityProblems } from "./workshop.mjs";
@@ -98,6 +99,12 @@ export async function collectLibrary({ textChanged={} }={}) {
     rows.push(actorRow({ actor: { uuid: actor.uuid, name: actor.name, img: actor.img, type: actor.type, updated: actor._stats?.modifiedTime ?? null },
       carried: carried.map(r => r.key), states: carried.map(r => r.state), names: carried.map(r => r.name), labels: [kindLabel("actor")] }));
   }
+  // The custom conditions: the world's own, and those the imported packs brought.
+  if ( engine.statusesSupported() ) for ( const c of listConditions() ) {
+    rows.push(conditionRow({ identifier: c.identifier, condition: c.condition, origin: c.origin,
+      pack: c.originId ? { id: c.originId, title: c.originTitle } : null, inForce: c.inForce, bearers: c.bearers, usedBy: c.usedBy,
+      labels: [kindLabel("condition")] }));
+  }
   const t2 = performance.now();
   return {
     rows, pack: pack?.collection ?? null, timing: { index: Math.round(t1 - t0), rows: Math.round(t2 - t1) },
@@ -148,6 +155,14 @@ export async function exportCreation(identifier) {
 
 /** The file of an imported pack. */
 export const exportPack = id => exportImportedPack(id);
+
+/** A condition of this world alone, as a pack file (format 3, no rule): `{ name, text, … }`. */
+export function exportCondition(identifier) {
+  const condition = readConditions().entries[identifier];
+  if ( !condition ) return null;
+  return exportCreations({ identifiers: [], conditions: [identifier], title: condition.name, id: suggestIdentifier(condition.name) || identifier.toLowerCase(),
+    includeItems: false });
+}
 
 /** Is this pack id one of the imported packs? */
 export const isImportedPack = id => !!readPacks().packs[id];

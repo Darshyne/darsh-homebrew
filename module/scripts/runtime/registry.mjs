@@ -11,7 +11,8 @@
 import { MODULE_ID, log } from "../shared.mjs";
 import { compileTable } from "../core/creations.mjs";
 import { registrationPlan, packStatus } from "../core/packs.mjs";
-import { readStore, readPacks } from "../adapter/store.mjs";
+import { readStore, readPacks, readConditions, registerSettings } from "../adapter/store.mjs";
+import { definitionsOf } from "../core/conditions.mjs";
 import * as engine from "../adapter/engine.mjs";
 import * as anim from "../adapter/animations.mjs";
 import { creationAnimations } from "../core/animations.mjs";
@@ -48,7 +49,44 @@ function registerAll(register=engine.register) {
     if ( result?.rejectedAliases?.length ) log.warn(`${source}: aliases rejected`, result.rejectedAliases);
   }
   registerAnimations();
+  registerConditions();
   return register(MODULE_ID, currentTable());
+}
+
+/** The condition sources this client declared with DAS · Core (to withdraw them next time). */
+const conditionSources = new Set();
+
+/**
+ * The custom conditions, declared with DAS · Core (`api.statuses`) on this client: those of the active packs, each under its
+ * source, in the order of the plan, then the world's own — declared last, they win an identifier. Everything is withdrawn first,
+ * for the same reason as the rules. Declaring again what has not changed costs nothing: DAS · Core only writes differences.
+ * `register`: the function DAS · Core's hook passes at its `init`, otherwise its API.
+ */
+export function registerConditions(register=engine.registerStatuses) {
+  if ( !engine.statusesSupported() ) return null;
+  for ( const source of conditionSources ) engine.unregisterStatuses(source);
+  conditionSources.clear();
+  const say = result => {
+    if ( result && Object.keys(result.rejected ?? {}).length ) log.warn(`${result.source}: conditions rejected by DAS · Core`, result.rejected);
+    return result;
+  };
+  for ( const { source, conditions } of currentPlan() ) {
+    if ( !Object.keys(conditions ?? {}).length ) continue;
+    say(register(source, definitionsOf(conditions)));
+    conditionSources.add(source);
+  }
+  return say(register(MODULE_ID, definitionsOf(readConditions().entries)));
+}
+
+/**
+ * To call when the script loads, before any `init`: DAS · Core asks for the conditions at its own `init`, which may run before
+ * this module's — dnd5e then builds them with its own. The settings are registered there if they are not yet.
+ */
+export function listenForStatuses() {
+  Hooks.once("dnd5e-combat.registerStatuses", register => {
+    registerSettings(() => refresh());
+    registerConditions(register);
+  });
 }
 
 /** The animation sources this client registered with DAS · Animations (to withdraw them next time). */

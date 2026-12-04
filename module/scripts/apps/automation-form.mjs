@@ -50,27 +50,30 @@ function effectChoices(item) {
  * Réaction utilisée…) sont écartés. Rend `{ conditions, others }`, chacun `[[id, libellé]]` trié, limité aux états connus du cœur.
  */
 function statusGroups() {
-  const known = new Set(CONFIG.statusEffects.map(s => s.id).filter(Boolean));
+  const known = new Map(CONFIG.statusEffects.filter(s => s.id).map(s => [s.id, s]));
   const sorted = list => list.sort((a, b) => a[1].localeCompare(b[1]));
+  // The custom conditions (this world's, its packs'), simple HUD markers included: a group of their own.
+  const declared = new Set(engine.listStatuses().filter(s => s.inForce && known.has(s.id)).map(s => s.id));
+  const custom = [...declared].map(id => [id, labelOf(known.get(id)) || id]);
   const conditions = [];
   const others = [];
   for ( const [id, c] of Object.entries(CONFIG.DND5E.conditionTypes ?? {}) ) {
-    if ( !known.has(id) ) continue;
+    if ( !known.has(id) || declared.has(id) ) continue;
     (c.pseudo ? others : conditions).push([id, labelOf(c)]);
   }
-  return { conditions: sorted(conditions), others: sorted(others) };
+  return { conditions: sorted(conditions), custom: sorted(custom), others: sorted(others) };
 }
 
 /** Le `<select>` d'un état, par groupes ; une valeur déjà choisie hors de la liste (création ancienne, base reprise) est gardée. */
 function statusSelect(attrs, value, blank=null) {
-  const { conditions, others } = statusGroups();
-  const listed = new Set([...conditions, ...others].map(([id]) => id));
+  const { conditions, custom, others } = statusGroups();
+  const listed = new Set([...conditions, ...custom, ...others].map(([id]) => id));
   const group = (label, list) => list.length
     ? `<optgroup label="${escape(label)}">${list.map(([v, l]) => option(v, l, v === value)).join("")}</optgroup>` : "";
   const extra = (value && !listed.has(value))
     ? option(value, labelOf(CONFIG.statusEffects.find(s => s.id === value)) || value, true) : "";
   const first = blank !== null ? option("", blank, !value) : "";
-  return `<select ${attrs}>${first}${extra}${group(loc("Etat.Conditions"), conditions)}${group(loc("Etat.Autres"), others)}</select>`;
+  return `<select ${attrs}>${first}${extra}${group(loc("Etat.Conditions"), conditions)}${group(loc("Etat.Maison"), custom)}${group(loc("Etat.Autres"), others)}</select>`;
 }
 
 /** Un `<select>` ; `blank` : libellé d'une première option vide. */
@@ -96,8 +99,8 @@ function fieldInput(field, value, { item, at }) {
   const attrs = `${at} data-kind="${field.kind}"`;
   switch ( field.kind ) {
     case "statuses": {
-      const { conditions, others } = statusGroups();
-      return checkList(at, [...conditions, ...others], value);
+      const { conditions, custom, others } = statusGroups();
+      return checkList(at, [...conditions, ...custom, ...others], value);
     }
     case "damageTypes":
       return checkList(at, configChoices("damageTypes"), value);

@@ -50,7 +50,17 @@
       { "prefix": "DHB.Bibliotheque.Groupe", "file": "core/library.mjs", "export": "LIBRARY_GROUPS" },
       { "prefix": "DHB.Bibliotheque.Vue", "file": "core/library.mjs", "export": "LIBRARY_LAYOUTS" },
       { "prefix": "DHB.Bibliotheque.Sens", "values": ["asc", "desc"] },
-      { "prefix": "DHB.Existant.Statut", "values": ["rules", "data", "none", "unknown"] }
+      { "prefix": "DHB.Existant.Statut", "values": ["rules", "data", "none", "unknown"] },
+      { "prefix": "DHB.EtatMaison.Etape", "file": "core/conditions.mjs", "export": "CONDITION_STEPS" },
+      { "prefix": "DHB.EtatMaison.Choix", "file": "core/conditions.mjs", "export": "CHOICE_GROUPS" },
+      { "prefix": "DHB.EtatMaison.Genre", "file": "core/conditions.mjs", "export": "CONDITION_KINDS" },
+      { "prefix": "DHB.EtatMaison.GenreAide", "file": "core/conditions.mjs", "export": "CONDITION_KINDS" },
+      { "prefix": "DHB.EtatMaison.Groupe", "file": "core/conditions.mjs", "export": "EFFECT_GROUP_KEYS" },
+      { "prefix": "DHB.EtatMaison.Effet", "file": "core/conditions.mjs", "export": "EFFECT_KEYS" },
+      { "prefix": "DHB.EtatMaison.Resume", "file": "core/conditions.mjs", "export": "SUMMARY_CODES" },
+      { "prefix": "DHB.EtatMaison.Probleme", "file": "core/conditions.mjs", "export": "PROBLEM_CODES" },
+      { "prefix": "DHB.EtatMaison.Identite", "values": ["IdentifiantAide", "IdentifiantFige"] },
+      { "prefix": "DHB.EtatMaison.Supprimer", "values": ["Fait", "FaitRetire"] }
     ],
     "minKeys": 120
   },
