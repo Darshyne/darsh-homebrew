@@ -66,6 +66,9 @@ Hooks.once("setup", () => {
           button: "DHB.Reglages.Paquets.Bouton", open: () => PacksManager.open() },
         { id: "creator", icon: "fa-solid fa-flask", name: "DHB.Reglages.Createur.Nom", hint: "DHB.Reglages.Createur.Aide",
           button: "DHB.Reglages.Createur.Bouton", open: () => Creator.open() },
+        // Custom conditions: the window itself says so when the engine is too old to declare them.
+        { id: "condition", icon: "fa-solid fa-heart-pulse", name: "DHB.Reglages.Etat.Nom", hint: "DHB.Reglages.Etat.Aide",
+          button: "DHB.Reglages.Etat.Bouton", open: () => ConditionCreator.open() },
         { id: "paste", icon: "fa-solid fa-paste", name: "DHB.Reglages.Coller.Nom", hint: "DHB.Reglages.Coller.Aide",
           button: "DHB.Reglages.Coller.Bouton", open: () => PasteWindow.open() },
         // Creature creation switched off for now (core/features.mjs): the card stays, greyed with "Soon" (styles), and says so.
