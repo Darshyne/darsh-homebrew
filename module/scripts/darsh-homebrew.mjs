@@ -335,6 +335,58 @@ Hooks.once("ready", () => {
         return { id: app?.id ?? null, texte: app?.element?.innerText ?? null, recettes: app?.draft?.recipes ?? null };
       },
       /**
+       * The paste window when a rule already exists for the identifier, as the GM meets it: opens it on `text` (with `identifier`
+       * typed in the Fields tab when given), picks `choix` ("keep" / "replace") by clicking its radio, clicks the line that leads to a
+       * field when `voirChamp`, clicks Create when `creer`. Returns what the always-visible head and the footer show, and the result.
+       */
+      collerRegle: async ({ text, identifier=null, choix=null, voirChamp=false, creer=false }) => {
+        const wait = async (test, n=40) => { for ( let i = 0; (i < n) && !test(); i++ ) await new Promise(resolve => setTimeout(resolve, 100)); };
+        const app = await PasteWindow.open();
+        Object.assign(app.paste, { text, language: "auto", nature: "auto", identifierTouched: false, identifier: "" });
+        await app.render();
+        app.element.querySelector("[data-action=\"read\"]")?.click();
+        await wait(() => app.element?.querySelector(".dhb-review"));
+        const field = async (path, value) => {
+          const el = app.element.querySelector(`[data-field="${path}"]`);
+          if ( !el ) return;
+          el.value = value;
+          el.dispatchEvent(new Event("change", { bubbles: true }));
+          await new Promise(resolve => setTimeout(resolve, 300));
+        };
+        if ( identifier ) await field("identifier", identifier);
+        if ( choix ) {
+          const radio = app.element.querySelector(`[data-rule-choice="${choix}"]`);
+          if ( radio ) { radio.checked = true; radio.dispatchEvent(new Event("change", { bubbles: true })); await new Promise(resolve => setTimeout(resolve, 300)); }
+        }
+        const el = app.element;
+        const text1 = sel => el?.querySelector(sel)?.innerText?.replace(/\s+/g, " ").trim() ?? null;
+        const state = {
+          known: text1(".dhb-known"), knownState: [...(el?.querySelector(".dhb-known")?.classList ?? [])].find(c => c.startsWith("dhb-known-"))?.slice(10) ?? null,
+          choice: !!el?.querySelector(".dhb-rule-choice"), choiceText: text1(".dhb-rule-choice"),
+          options: [...(el?.querySelectorAll("[data-rule-choice]") ?? [])].map(r => ({ value: r.dataset.ruleChoice, checked: r.checked })),
+          missing: text1(".dhb-rule-missing"), met: text1(".dhb-rule-met"), count: text1(".dhb-sum-head"),
+          automatedGroup: text1(".dhb-sum-automated"), proposalsDisabled: [...(el?.querySelectorAll(".dhb-sum-automated input[data-proposal]") ?? [])].every(i => i.disabled),
+          create: text1("[data-action=\"create\"]"), createDisabled: !!el?.querySelector("[data-action=\"create\"]")?.disabled,
+          blocked: text1(".dhb-blocked-reason"), fieldsBadge: el?.querySelector("nav.tabs [data-tab=\"fields\"] .dhb-tab-badge")?.textContent ?? null,
+          activity: app.paste.fields?.activity ?? null, identifier: app.paste.identifier, tab: app.tabGroups.review
+        };
+        if ( voirChamp ) {
+          (el.querySelector(".dhb-rule-missing[data-action]") ?? el.querySelector(".dhb-blocked-reason[data-action]"))?.click();
+          await new Promise(resolve => setTimeout(resolve, 200));
+          state.afterClick = { tab: app.tabGroups.review, focused: document.activeElement?.dataset?.field ?? null };
+        }
+        if ( creer ) {
+          const id = app.paste.identifier;
+          el.querySelector("[data-action=\"create\"]")?.click();
+          await wait(() => creationOf(id)?.uuid && !app.rendered, 80);
+          await new Promise(resolve => setTimeout(resolve, 500));
+          const creators = Array.from(foundry.applications.instances.values()).filter(a => (a instanceof Creator) && (a.draft?.identifier === id));
+          state.created = { identifier: id, uuid: creationOf(id)?.uuid ?? null, recipes: creationOf(id)?.recipes?.length ?? null, creatorOpen: creators.length > 0,
+            ownTable: (engine.registered()[MODULE_ID] ?? []).includes(id) };
+        }
+        return state;
+      },
+      /**
        * The "request this automation" issue for an item (uuid of an item, or of an actor with `itemId`), as the button builds
        * it: title, body, URLs, search. No network. `lire`: the GM had the text read first (lot 4), as with "Read the text".
        */

@@ -13,7 +13,7 @@ import { suggestIdentifier } from "../core/creations.mjs";
 import { PASTE_NATURES, PASTE_NATURE_KEYS, ACTIVITY_KINDS, scalingLine } from "../core/import.mjs";
 import { homebrewPack } from "../adapter/compendium.mjs";
 import { readerSupported, statBlockSupported, rulesFor } from "../adapter/engine.mjs";
-import { knownState } from "../core/known.mjs";
+import { knownState, ruleNeeds, missingForRule } from "../core/known.mjs";
 import { identityProblems } from "../runtime/workshop.mjs";
 import { readPasted, createFromText, summaryOfPasted } from "../runtime/reader.mjs";
 import { readingFacts, readingWarnings } from "./reading-panel.mjs";
@@ -21,7 +21,7 @@ import { blockersOf, choicesOf } from "../core/summary.mjs";
 import { summaryBlock, paintedBlock, countLine } from "./paste-summary.mjs";
 import { WARNING_CODES } from "../core/draft.mjs";
 import { Creator } from "./creator.mjs";
-import { lookUp, withVerdicts } from "../runtime/recognize.mjs";
+import { lookUp, lookUpIdentifier, withVerdicts } from "../runtime/recognize.mjs";
 import { existingBlock, bindExisting, confirmDespiteExisting } from "./existing.mjs";
 import { proposeFor } from "../runtime/icons.mjs";
 import { iconRow, bindIconRow } from "./icon-row.mjs";
@@ -180,16 +180,66 @@ export class PasteWindow extends ApplicationV2 {
   }
 
   /**
-   * The first line of the review: already automated by DAS, already here but not automated, or new — one sentence, always shown.
-   * The rules DAS · Core ships under the name's identifier count even when no compendium holds the item.
+   * The first line of the review: already here and automated, automated by DAS but not here (only the item is missing), already
+   * here but not automated, or new — one sentence, always shown. The rules DAS · Core reads under the identifier count even when no
+   * compendium holds the item; an item under that identifier (any name) counts as having it.
    */
   #knownLine() {
-    const f = this.paste.fields;
+    const s = this.paste;
+    const f = s.fields;
     if ( !f?.name?.trim() ) return "";
-    const { state, automated, identifier } = knownState({ hits: this.existing ?? [], coreRules: rulesFor(suggestIdentifier(f.name)) });
-    const icon = { automated: "fa-circle-check", checking: "fa-spinner fa-spin", exists: "fa-circle-half-stroke", new: "fa-circle-plus" }[state];
+    const identifier = s.identifier || suggestIdentifier(f.name);
+    const type = PASTE_NATURES[f.nature]?.type;
+    const byIdentifier = lookUpIdentifier({ identifier, types: type ? [type] : null });
+    const { state, automated, where } = knownState({ hits: this.existing ?? [], byIdentifier, coreRules: rulesFor(identifier) });
+    const icon = { automated: "fa-circle-check", ruleOnly: "fa-wand-magic-sparkles", checking: "fa-spinner fa-spin", exists: "fa-circle-half-stroke", new: "fa-circle-plus" }[state];
     const names = automated.length ? automated.join(", ") : f.name;
-    return `<p class="dhb-known dhb-known-${state}"><i class="fa-solid ${icon}" inert></i> ${escape(loc(`Existant.Etat.${state}`, { name: names, identifier: identifier ?? "" }))}</p>`;
+    const place = where ? (where.packageTitle && (where.packageTitle !== where.packLabel) ? `${where.packLabel} · ${where.packageTitle}` : (where.packLabel || where.packageTitle || "")) : "";
+    return `<p class="dhb-known dhb-known-${state}"><i class="fa-solid ${icon}" inert></i> ${escape(loc(`Existant.Etat.${state}`, { name: names, identifier: rulesFor(identifier)?.identifier ?? identifier, where: place }))}</p>`;
+  }
+
+  /**
+   * DAS · Core (or another module) already has a rule for the identifier: two choices, in the always-visible head of the review —
+   * create the item and let that rule automate it (default), or replace the rule with the workshop's own in this world.
+   * For the first, what the rule works on (an attack, a save…) is checked on the item the fields describe.
+   */
+  #ruleChoice() {
+    // `paste.ruleChoice`: "keep" (the default, set at each reading) creates the item and lets the existing rule automate it;
+    // "replace" creates it with the workshop's own automation in place of the rule (the creator's override box).
+    if ( !this.ruleTaken ) return "";
+    const s = this.paste;
+    const f = s.fields;
+    const id = this.rule?.identifier ?? s.identifier;
+    const kinds = [f.activity?.kind, f.summon?.apply ? "summon" : null].filter(k => k && (k !== "none"));
+    const needs = ruleNeeds(this.rule?.entry);
+    const missing = missingForRule(needs, { kinds, melee: f.activity?.range === "melee" });
+    const needText = list => list.map(n => loc(`Regle.Besoin.${n}`)).join(", ");
+    const check = (s.ruleChoice === "keep") && needs.length ? (missing.length
+      ? `<p class="dhb-warn dhb-rule-missing" data-action="showFields" data-show-field="activity" data-tooltip="${escape(loc("Coller.VoirChamp"))}"><i class="fa-solid fa-triangle-exclamation" inert></i> ${escape(loc("Regle.Manque", { needs: needText(missing) }))}</p>`
+      : `<p class="dhb-hint dhb-rule-met"><i class="fa-solid fa-check" inert></i> ${escape(loc("Regle.Present", { needs: needText(needs) }))}</p>`) : "";
+    const option = (value, icon, title, hint, cls) => `<label class="dhb-rule-option${(s.ruleChoice === value) ? " active" : ""}">
+        <input type="radio" name="dhb-rule-choice" data-rule-choice="${value}" ${(s.ruleChoice === value) ? "checked" : ""}>
+        <span><strong><i class="fa-solid ${icon}" inert></i> ${escape(title)}</strong> <span class="${cls}">${escape(hint)}</span></span></label>`;
+    return `<fieldset class="dhb-rule-choice" data-rule="${escape(id)}">
+        <legend>${escape(loc("Regle.Titre", { id }))}</legend>
+        ${option("keep", "fa-wand-magic-sparkles", loc("Regle.Garder"), loc("Regle.GarderAide", { id }), "dhb-hint")}
+        ${check}
+        ${option("replace", "fa-right-left", loc("Regle.Remplacer"), loc("Regle.RemplacerAide", { id }), "dhb-warn")}
+      </fieldset>`;
+  }
+
+  /**
+   * The pasted text read again with the existing rule's entry, so that what the rule already covers leaves "to handle by hand"
+   * (DAS · Core's reader, `entry`). Kept until the text, the nature or the rule changes; the fields stay the first reading's.
+   */
+  #ruleReading() {
+    const s = this.paste;
+    const key = `${this.rule?.identifier}|${s.fields?.nature}|${s.text}`;
+    if ( this.ruleRead?.key !== key ) {
+      const read = this.rule?.entry ? readPasted(s.text, { language: (s.language === "auto") ? null : s.language, nature: s.fields?.nature, entry: this.rule.entry }) : null;
+      this.ruleRead = { key, result: read ?? s.result };
+    }
+    return this.ruleRead.result;
   }
 
   /* ------------------------------------------------------------------ */
@@ -230,10 +280,17 @@ export class PasteWindow extends ApplicationV2 {
     const { reading, notes, draft } = s.result;
     const f = s.fields;
     // What blocks the Create button, worked out first: the faulty fields are marked as they are drawn.
-    const problems = identityProblems({ name: f.name, identifier: s.identifier, override: s.override });
+    const all = identityProblems({ name: f.name, identifier: s.identifier, override: s.override });
+    // "Already automated elsewhere" is not a block here: the GM picks one of the two choices of `#ruleChoice`.
+    this.ruleTaken = all.some(([key]) => key === "Identite.DejaAutomatise");
+    this.rule = this.ruleTaken ? (rulesFor(s.identifier) ?? { identifier: s.identifier, keys: [], entry: null }) : null;
+    const keepRule = this.ruleTaken && (s.ruleChoice !== "replace");
+    const problems = all.filter(([key]) => key !== "Identite.DejaAutomatise");
     this.blockers = blockersOf(problems, { pack: !!homebrewPack(), creature: reading.nature === "creature" });
     this.guessed = [];
-    const summary = summaryOfPasted(s.result, f);
+    const summary = summaryOfPasted(keepRule ? this.#ruleReading() : s.result, f);
+    // The rule that automates the item instead of the proposals (apps/paste-summary.mjs reads it from the summary).
+    summary.rule = keepRule ? this.rule.identifier : null;
     const input = (path, value, type="text", extra="") => `<input type="${type}" data-field="${path}" value="${escape(value ?? "")}" ${extra}>`;
     const check = (path, value) => `<input type="checkbox" data-field="${path}" ${value ? "checked" : ""}>`;
     const select = (path, options) => `<select data-field="${path}">${options}</select>`;
@@ -314,6 +371,7 @@ export class PasteWindow extends ApplicationV2 {
     return `<div class="dhb-step dhb-review">
         <div class="dhb-review-head">
           ${this.#knownLine()}
+          ${this.#ruleChoice()}
           ${existingBlock(this.existing)}
           ${countLine(summary)}
         </div>
@@ -330,7 +388,7 @@ export class PasteWindow extends ApplicationV2 {
       <footer class="dhb-footer">
         <button type="button" data-action="back"><i class="fa-solid fa-arrow-left"></i> ${escape(loc("Bouton.Precedent"))}</button>
         ${blocked ? `<p class="dhb-error dhb-blocked-reason"${faultyField ? ` data-action="showFields" data-tooltip="${escape(loc("Coller.VoirChamp"))}"` : ""}><i class="fa-solid fa-ban" inert></i> ${escape(loc("Coller.Bloque", { reasons: reasons.join(" · ") }))}</p>` : ""}
-        <button type="button" data-action="create" ${blocked ? `disabled title="${escape(reasons.join("\n"))}"` : ""}><i class="fa-solid fa-wand-magic-sparkles"></i> ${escape(loc("Coller.Creer"))}</button>
+        <button type="button" data-action="create" ${blocked ? `disabled title="${escape(reasons.join("\n"))}"` : ""}><i class="fa-solid fa-wand-magic-sparkles"></i> ${escape(loc(this.ruleTaken ? (keepRule ? "Regle.CreerGarder" : "Regle.CreerRemplacer") : "Coller.Creer"))}</button>
       </footer>`;
   }
 
@@ -354,6 +412,7 @@ export class PasteWindow extends ApplicationV2 {
   #onChange(event) {
     const el = event.target;
     const s = this.paste;
+    if ( el.dataset.ruleChoice ) { s.ruleChoice = el.dataset.ruleChoice; return this.render(); }
     if ( el.dataset.state ) { s[el.dataset.state] = el.value; return; }
     if ( el.hasAttribute("data-state-img") ) { Object.assign(s, { img: el.value.trim(), imgTouched: true }); return this.render(); }
     if ( el.hasAttribute("data-state-remind") ) { s.remind = el.checked; return; }
@@ -367,7 +426,7 @@ export class PasteWindow extends ApplicationV2 {
     if ( !path || !s.fields ) return;
     const value = (el.type === "checkbox") ? el.checked : ((el.type === "number") ? ((el.value === "") ? null : Number(el.value)) : el.value);
     if ( path === "nature" ) return this.#reread({ nature: value });
-    if ( path === "identifier" ) { s.identifier = String(value).trim(); s.identifierTouched = true; s.override = false; }
+    if ( path === "identifier" ) { s.identifier = String(value).trim(); s.identifierTouched = true; s.override = false; s.ruleChoice = "keep"; }
     else if ( path === "scalingKept" ) { if ( !value ) s.fields.scaling = { mode: "none" }; }
     else if ( path === "area.shape" ) s.fields.area = value ? { shape: value, size: s.fields.area?.size ?? 5, width: s.fields.area?.width ?? null, height: s.fields.area?.height ?? null } : null;
     else if ( path === "activity.kind" ) s.fields.activity = { kind: value, ...((value === "save") ? { ability: "", onSave: "half", damage: s.fields.activity.damage ?? [] } : {}),
@@ -395,7 +454,7 @@ export class PasteWindow extends ApplicationV2 {
     }
     const result = readPasted(s.text, { language: (s.language === "auto") ? null : s.language, nature: chosen });
     if ( !result ) return ui.notifications.warn(loc("Lecture.MoteurAncien"));
-    Object.assign(s, { result, fields: result.fields, step: "review", override: false });
+    Object.assign(s, { result, fields: result.fields, step: "review", override: false, ruleChoice: "keep" });
     this.tabGroups.review = "summary";
     if ( !s.identifierTouched ) s.identifier = suggestIdentifier(result.fields.name);
     this.render();
@@ -408,10 +467,11 @@ export class PasteWindow extends ApplicationV2 {
     this.#reread();
   }
 
-  /** The reason Create waits names a field: open the Fields tab on it. */
-  static #onShowFields() {
+  /** The reason Create waits names a field (or a line names one, `data-show-field`): open the Fields tab on it. */
+  static #onShowFields(event, target) {
     this.changeTab("fields", "review", { force: true });
-    const field = this.element.querySelector(".dhb-field-faulty");
+    const named = target?.dataset?.showField;
+    const field = this.element.querySelector(named ? `.dhb-review-field[data-review-field="${named}"]` : ".dhb-field-faulty");
     field?.scrollIntoView({ block: "center" });
     field?.querySelector("input, select")?.focus();
   }
@@ -426,6 +486,9 @@ export class PasteWindow extends ApplicationV2 {
     const s = this.paste;
     // Forceable: the name already exists somewhere; the GM confirms creating it anyway.
     if ( !(await confirmDespiteExisting(s.fields.name, this.existing)) ) return;
+    // A rule exists elsewhere: either choice creates the item under its identifier (`#ruleChoice`).
+    const keepRule = this.ruleTaken && (s.ruleChoice !== "replace");
+    if ( this.ruleTaken ) s.override = true;
     target.disabled = true;
     let item;
     try {
@@ -435,6 +498,13 @@ export class PasteWindow extends ApplicationV2 {
     } catch(err) {
       target.disabled = false;
       return ui.notifications.error(err.message);
+    }
+    // The existing rule automates it: no draft, no Homebrew rule; the item's sheet opens.
+    if ( keepRule ) {
+      ui.notifications.info(loc("Regle.Cree", { name: item.name, id: this.rule?.identifier ?? s.identifier }));
+      await this.close();
+      item.sheet?.render(true);
+      return item;
     }
     ui.notifications.info(loc("Coller.Cree", { name: item.name }));
     await this.close();

@@ -51,12 +51,13 @@ export function sourceTextChanged(identifier, item) {
 /**
  * A pasted text, read: the fields the GM corrects, the text marked for the review screen, and its draft.
  * @param {string} text
- * @param {{language?: string|null, nature?: string|null}} [options]   the GM's choices, when the text does not decide
+ * @param {{language?: string|null, nature?: string|null, entry?: object|null}} [options]   the GM's choices, when the text does not
+ *   decide; `entry`: a rule DAS · Core already reads for the item, so that what it covers is told apart (DAS · Core's `readText`)
  * @returns {{reading: object, fields: object, marks: object, notes: string[], pieces: object[], draft: object}|null}
  */
-export function readPasted(text, { language=null, nature=null }={}) {
+export function readPasted(text, { language=null, nature=null, entry=null }={}) {
   if ( !engine.readerSupported() ) return null;
-  const reading = engine.readText({ text: String(text ?? ""), language: language ?? game.i18n.lang });
+  const reading = engine.readText({ text: String(text ?? ""), language: language ?? game.i18n.lang, ...(entry ? { entry } : {}) });
   if ( !reading ) return null;
   const { fields, marks, notes } = fieldsFrom(reading, { nature: (nature in PASTE_NATURES) ? nature : null });
   return { reading, fields, marks, notes, pieces: markedText(reading), draft: draftFrom(reading, { catalogue: engine.recipes()?.list ?? {} }) };
