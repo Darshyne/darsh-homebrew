@@ -201,7 +201,7 @@ export class PasteWindow extends ApplicationV2 {
         ${select(`activity.damage.${i}.type`, configOptions(CONFIG.DND5E.damageTypes, d.type, { blank: true }))}</div>`).join("");
       rows.push(this.#field("damage", parts || `<span class="dhb-hint">${escape(loc("Coller.Aucun"))}</span>`));
     }
-    rows.push(this.#field("area", `${select("area.shape", `${option("", loc("Coller.Aucun"), !f.area)}${["sphere", "radius", "cone", "cube", "cylinder", "line"].map(k => option(k, labelOf(CONFIG.DND5E.areaTargetTypes?.[k]) || k, f.area?.shape === k)).join("")}`)}
+    rows.push(this.#field("area", `${select("area.shape", `${option("", loc("Coller.Aucun"), !f.area)}${["sphere", "radius", "cone", "cube", "cylinder", "line", "square", "circle"].map(k => option(k, labelOf(CONFIG.DND5E.areaTargetTypes?.[k]) || k, f.area?.shape === k)).join("")}`)}
       ${f.area ? `${input("area.size", f.area.size, "number", "min=\"0\"")} <span class="dhb-hint">${escape(CONFIG.DND5E.movementUnits?.ft?.abbreviation ?? "ft")}</span>` : ""}`));
     if ( f.scaling.mode !== "none" ) {
       const [key, data] = scalingLine(f.scaling);
