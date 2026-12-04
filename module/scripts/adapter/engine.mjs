@@ -137,6 +137,12 @@ export function settingsWindow() {
   return typeof fn === "function" ? fn : null;
 }
 
+/** Opens the DAS settings window on this module's tab (`api.settings.open`), or null with an engine that lacks it. */
+export function openSettings(namespace) {
+  const fn = game.modules.get(ENGINE_ID)?.api?.settings?.open;
+  return (typeof fn === "function") ? fn(namespace) : null;
+}
+
 /** Does the engine read texts on demand (`api.content.readText` and `reading`, a more recent engine)? */
 export function readerSupported() {
   const api = content();

@@ -75,12 +75,15 @@ export function reminderOf(raw) {
 }
 
 /**
- * Is the reminder shown? Its own switch, unless the creation record of this world says otherwise (the GM switched it in the
+ * Is the reminder shown? Never while the world option is off (`reminderCards`, every card, for everyone; nothing stored is
+ * touched); otherwise its own switch, unless the creation record of this world says otherwise (the GM switched it in the
  * creator: copies already on sheets follow).
  * @param {object} raw          the item's flag
  * @param {boolean} [stored]    the creation record's `reminder`, when it has one
+ * @param {{enabled?: boolean}} [options]   `enabled`: the world option (false: no reminder on any card)
  */
-export function remindsNow(raw, stored) {
+export function remindsNow(raw, stored, { enabled=true }={}) {
+  if ( enabled === false ) return false;
   const r = reminderOf(raw);
   if ( !r.lines.length ) return false;
   return (typeof stored === "boolean") ? stored : r.on;

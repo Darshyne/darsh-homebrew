@@ -5,7 +5,8 @@
  * written, and it follows whatever DAS · Core folds into the card.
  */
 import { loc, engineLoc, escape } from "../shared.mjs";
-import { reminderShown } from "../runtime/reminder.mjs";
+import { reminderShown, reminderFlagOf } from "../runtime/reminder.mjs";
+import { remindersOn } from "../adapter/store.mjs";
 import { mechanicLabel } from "./paste-summary.mjs";
 
 /**
@@ -52,6 +53,36 @@ export function reminderHtml(reminder, { id=null, open=null }={}) {
         <span class="dhb-reminder-count">${reminder.lines.length}</span></summary>
       <ul>${reminder.lines.map(lineHtml).join("")}</ul>
     </details>`;
+}
+
+/**
+ * Under a reminder switch (paste window, creator): while the world option is off, says that no card shows the reminder and where
+ * to turn it back on. The switch itself stays usable: it is the item's, and counts again once the option is back on.
+ */
+export function reminderOffHint() {
+  if ( remindersOn() ) return "";
+  return `<p class="dhb-hint dhb-reminder-off"><i class="fa-solid fa-triangle-exclamation" inert></i> ${escape(loc("Rappel.OptionCoupee"))}</p>`;
+}
+
+/**
+ * The world option "Reminder cards" changed: the usage cards on screen whose item carries a reminder are drawn again (chat log,
+ * its pop-out and notifications, through `ChatLog#updateMessage`), so the block leaves or comes back without a reload.
+ * Cards not drawn yet follow the option when they are.
+ */
+export function redrawUsageCards() {
+  try {
+    const ids = new Set([...document.querySelectorAll(".chat-message[data-message-id]")].map(li => li.dataset.messageId));
+    for ( const id of ids ) {
+      const message = game.messages.get(id);
+      if ( !isUsageCard(message) ) continue;
+      const item = message.getAssociatedItem?.() ?? fromUuidSync(message.flags?.dnd5e?.item?.uuid ?? "", { strict: false });
+      if ( !reminderFlagOf(item) ) continue;
+      ui.chat?.updateMessage?.(message)?.catch?.(err => console.error("darsh-homebrew | reminder: redrawing a card", err));
+    }
+  }
+  catch ( err ) {
+    console.error("darsh-homebrew | reminder: redrawing the cards", err);
+  }
 }
 
 /**

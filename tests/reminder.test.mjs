@@ -91,6 +91,29 @@ describe("reminderOf and remindsNow", () => {
     expect(remindsNow({ ...raw, on: false }, true)).toBe(true);
     expect(remindsNow({ on: true, lines: [] }, true)).toBe(false);
   });
+
+  it("the world option off hides every reminder, whatever the item and the record say", () => {
+    const raw = reminderFrom(summary());
+    expect(remindsNow(raw, undefined, { enabled: false })).toBe(false);
+    expect(remindsNow(raw, true, { enabled: false })).toBe(false);
+    expect(remindsNow({ ...raw, on: true }, undefined, { enabled: false })).toBe(false);
+  });
+
+  it("the world option on (the default) leaves the decision to the item and the record", () => {
+    const raw = reminderFrom(summary());
+    expect(remindsNow(raw, undefined, { enabled: true })).toBe(true);
+    expect(remindsNow(raw, false, { enabled: true })).toBe(false);
+    expect(remindsNow({ ...raw, on: false }, true, { enabled: true })).toBe(true);
+    expect(remindsNow({ on: true, lines: [] }, undefined, { enabled: true })).toBe(false);
+  });
+
+  it("switching the option off then on again finds the stored reminder unchanged", () => {
+    const raw = reminderFrom(summary());
+    const before = JSON.stringify(raw);
+    expect(remindsNow(raw, undefined, { enabled: false })).toBe(false);
+    expect(JSON.stringify(raw)).toBe(before);
+    expect(remindsNow(raw, undefined, { enabled: true })).toBe(true);
+  });
 });
 
 describe("withoutAutomated", () => {

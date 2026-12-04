@@ -67,6 +67,10 @@ paste — a spell, a feature or a magic item you own: a review screen shows what
 damage, area, rarity, charges…), you correct it, and the item is created in the Homebrew compendium with its draft. The
 pasted text becomes the item's description and never leaves your world.
 
+When the item is used, its chat card can list what is **left to handle by hand** (what DAS does not automate, with its
+sentence). Each item has its own switch (review screen, then the creator); the world option **Reminders in chat** (DAS
+settings window, Workshop tab, on by default) turns every such list off at once, for everyone, without erasing them.
+
 This is a **first draft, not a translator**: rules are read in English only (item data in English and French), a
 pasted text gives one activity, and a measure on 405 spells found about nine proposals right in ten when read word for word, about one
 in two when guessed. Always check before saving.

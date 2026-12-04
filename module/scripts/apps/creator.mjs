@@ -30,7 +30,7 @@ import * as anim from "../adapter/animations.mjs";
 import { creaturesSoon, soonButton } from "./soon.mjs";
 import { reminderFlagOf, reminderOnFor, setReminderOn, shrinkReminder } from "../runtime/reminder.mjs";
 import { reminderOf } from "../core/reminder.mjs";
-import { reminderHtml } from "./reminder-card.mjs";
+import { reminderHtml, reminderOffHint } from "./reminder-card.mjs";
 
 const { ApplicationV2, DialogV2 } = foundry.applications.api;
 
@@ -353,6 +353,7 @@ export class Creator extends ApplicationV2 {
     return `<section class="dhb-reminder-switch">
         <label class="dhb-check"><input type="checkbox" data-reminder ${on ? "checked" : ""}> ${escape(loc("Rappel.Option"))}</label>
         <p class="dhb-hint">${escape(loc("Rappel.CreateurAide", { n: reminder.lines.length }))}</p>
+        ${reminderOffHint()}
         ${reminderHtml(reminder, { open: false })}
       </section>`;
   }
