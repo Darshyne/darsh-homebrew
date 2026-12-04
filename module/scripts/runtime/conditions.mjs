@@ -65,7 +65,9 @@ export function effectKeys() {
  */
 export function problemsOf({ identifier, condition }, { editing=false }={}) {
   const store = readConditions();
-  const engineErrors = engine.statusesSupported() ? engine.validateStatus(definitionOf(identifier, condition), { source: MODULE_ID }) : [];
+  // Judged beside the world's other conditions: it may count as one of them (they are declared in the same call).
+  const beside = Object.keys(store.entries).filter(id => id !== identifier);
+  const engineErrors = engine.statusesSupported() ? engine.validateStatus(definitionOf(identifier, condition), { source: MODULE_ID, beside }) : [];
   return conditionProblems({ identifier, condition }, { exists: id => !!store.entries[id], editing, engineErrors });
 }
 
