@@ -68,11 +68,11 @@ function nativeLine(kind, v={}) {
 /**
  * The four groups, with the count header on top (`head: false`: without it, when the window shows `countLine` elsewhere).
  * @param {ReturnType<import("../core/summary.mjs").summaryOf>} summary
- * @param {{head?: boolean, rule?: string|null}} [options]  `rule`: the identifier of a rule DAS already has, which automates the
- *   item instead of the proposals (shown, not applied)
+ * @param {{head?: boolean, rule?: string|null}} [options]  `rule` (default: `summary.rule`): the identifier of a rule DAS already
+ *   has, which automates the item instead of the proposals (shown, not applied)
  * @returns {string} HTML
  */
-export function summaryBlock(summary, { head=true, rule=null }={}) {
+export function summaryBlock(summary, { head=true, rule=summary?.rule ?? null }={}) {
   const c = summary.counts;
   const lines = {
     automated: summary.automated.map(a => `<li class="dhb-sum-line dhb-proposal-${a.state}${rule ? " dhb-proposal-off" : ""}">
@@ -116,7 +116,7 @@ export function paintedBlock(reading, summary) {
  * The count line of a summary: "After reading: 4 automated, 3 on the item sheet, 3 to handle by hand, 0 not understood" — or, when
  * a rule DAS already has automates the item (`rule`), that rule in place of the count of proposals.
  */
-export function countLine(summary, { rule=null }={}) {
+export function countLine(summary, { rule=summary?.rule ?? null }={}) {
   const c = summary.counts;
   const data = { automated: c.automated, sheet: c.sheet, manual: c.manual, unread: c.unread, id: rule ?? "" };
   return `<h4 class="dhb-sum-head">${escape(loc(rule ? "Coller.BilanRegle" : "Coller.Bilan", data))}</h4>`;

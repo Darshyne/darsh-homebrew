@@ -66,9 +66,6 @@ export class PasteWindow extends ApplicationV2 {
     super(options);
     this.paste = { step: "paste", text: "", language: "auto", nature: "auto", result: null, fields: null, identifier: "", identifierTouched: false, override: false,
       img: "", imgTouched: false };
-    // When DAS · Core (or another module) already has a rule for the identifier: "keep" creates the item and lets that rule
-    // automate it, "replace" creates it with the workshop's own automation in place of the rule (the creator's override box).
-    this.paste.ruleChoice = "keep";
   }
 
   static DEFAULT_OPTIONS = {
@@ -202,6 +199,8 @@ export class PasteWindow extends ApplicationV2 {
    * For the first, what the rule works on (an attack, a save…) is checked on the item the fields describe.
    */
   #ruleChoice() {
+    // `paste.ruleChoice`: "keep" (the default, set at each reading) creates the item and lets the existing rule automate it;
+    // "replace" creates it with the workshop's own automation in place of the rule (the creator's override box).
     if ( !this.ruleTaken ) return "";
     const s = this.paste;
     const f = s.fields;
@@ -222,6 +221,20 @@ export class PasteWindow extends ApplicationV2 {
         ${check}
         ${option("replace", "fa-right-left", loc("Regle.Remplacer"), loc("Regle.RemplacerAide", { id }), "dhb-warn")}
       </fieldset>`;
+  }
+
+  /**
+   * The pasted text read again with the existing rule's entry, so that what the rule already covers leaves "to handle by hand"
+   * (DAS · Core's reader, `entry`). Kept until the text, the nature or the rule changes; the fields stay the first reading's.
+   */
+  #ruleReading() {
+    const s = this.paste;
+    const key = `${this.rule?.identifier}|${s.fields?.nature}|${s.text}`;
+    if ( this.ruleRead?.key !== key ) {
+      const read = this.rule?.entry ? readPasted(s.text, { language: (s.language === "auto") ? null : s.language, nature: s.fields?.nature, entry: this.rule.entry }) : null;
+      this.ruleRead = { key, result: read ?? s.result };
+    }
+    return this.ruleRead.result;
   }
 
   /* ------------------------------------------------------------------ */
@@ -269,6 +282,8 @@ export class PasteWindow extends ApplicationV2 {
     this.blockers = blockersOf(problems, { pack: !!homebrewPack(), creature: reading.nature === "creature" });
     this.guessed = [];
     const summary = summaryOfPasted(keepRule ? this.#ruleReading() : s.result, f);
+    // The rule that automates the item instead of the proposals (apps/paste-summary.mjs reads it from the summary).
+    summary.rule = keepRule ? this.rule.identifier : null;
     const input = (path, value, type="text", extra="") => `<input type="${type}" data-field="${path}" value="${escape(value ?? "")}" ${extra}>`;
     const check = (path, value) => `<input type="checkbox" data-field="${path}" ${value ? "checked" : ""}>`;
     const select = (path, options) => `<select data-field="${path}">${options}</select>`;
@@ -351,10 +366,10 @@ export class PasteWindow extends ApplicationV2 {
           ${this.#knownLine()}
           ${this.#ruleChoice()}
           ${existingBlock(this.existing)}
-          ${countLine(summary, { rule: keepRule ? this.rule.identifier : null })}
+          ${countLine(summary)}
         </div>
         <nav class="sheet-tabs tabs" aria-roledescription="${escape(game.i18n.localize("SHEETS.FormNavLabel"))}">${nav}</nav>
-        ${section("summary", `${summaryBlock(summary, { head: false, rule: keepRule ? this.rule.identifier : null })}
+        ${section("summary", `${summaryBlock(summary, { head: false })}
           <p class="dhb-hint"><i class="fa-solid fa-hand-pointer" inert></i> ${escape(loc("Coller.CitationAide"))}</p>`)}
         ${section("text", `${readingFacts(draft, { markup: true })}
           ${readingWarnings(draft)}
@@ -369,20 +384,6 @@ export class PasteWindow extends ApplicationV2 {
       </footer>`;
   }
 
-  /**
-   * The pasted text read again with the existing rule's entry, so that what the rule already covers leaves "to handle by hand"
-   * (DAS · Core's reader, `entry`). Kept until the text, the nature or the rule changes; the fields stay the first reading's.
-   */
-  #ruleReading() {
-    const s = this.paste;
-    const key = `${this.rule?.identifier}|${s.fields?.nature}|${s.text}`;
-    if ( this.ruleRead?.key !== key ) {
-      const read = this.rule?.entry ? readPasted(s.text, { language: (s.language === "auto") ? null : s.language, nature: s.fields?.nature, entry: this.rule.entry }) : null;
-      this.ruleRead = { key, result: read ?? s.result };
-    }
-    return this.ruleRead.result;
-  }
-
   /* ------------------------------------------------------------------ */
   /*  Input                                                              */
   /* ------------------------------------------------------------------ */
@@ -390,9 +391,9 @@ export class PasteWindow extends ApplicationV2 {
   #onChange(event) {
     const el = event.target;
     const s = this.paste;
+    if ( el.dataset.ruleChoice ) { s.ruleChoice = el.dataset.ruleChoice; return this.render(); }
     if ( el.dataset.state ) { s[el.dataset.state] = el.value; return; }
     if ( el.hasAttribute("data-state-img") ) { Object.assign(s, { img: el.value.trim(), imgTouched: true }); return this.render(); }
-    if ( el.dataset.ruleChoice ) { s.ruleChoice = el.dataset.ruleChoice; return this.render(); }
     // A proposal ticked or unticked in the summary: what will be automated when the item is created.
     if ( el.dataset.proposal !== undefined ) {
       const p = s.result?.draft?.proposals.find(x => x.id === Number(el.dataset.proposal));
