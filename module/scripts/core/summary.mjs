@@ -32,6 +32,10 @@ const ON_SHEET = {
   concentration: f => !!f.concentration,
   upcast: f => ["slot", "cantrip"].includes(f.scaling?.mode),
   cantripScaling: f => f.scaling?.mode === "cantrip",
+  // DAS · Core §620: who the spell picks and how far (range, target count); the attack's critical threshold and damage.
+  target: f => f.nature === "spell",
+  critThreshold: f => (f.activity?.kind === "attack") && !!f.activity?.critical?.threshold,
+  critExtra: f => (f.activity?.kind === "attack") && !!f.activity?.critical?.bonus,
   // A summoning spell's creature growth: the summon activity's bonuses, when the creature is kept.
   summonScaling: f => !!f.summon?.apply
 };
@@ -70,7 +74,7 @@ export function summaryOf(reading, draft, fields, { catalogue={} }={}) {
     if ( Number.isInteger(m?.start) && Number.isInteger(m?.end) && (m.end > m.start) ) out.spans.push({ start: m.start, end: m.end, group });
   };
   for ( const p of draft?.proposals ?? [] ) {
-    out.automated.push({ proposal: p.id, type: p.type, values: p.values, state: p.state, checked: !!p.checked, reason: p.reason ?? null, fragments: [...p.fragments] });
+    out.automated.push({ proposal: p.id, type: p.type, values: p.values, state: p.state, checked: !!p.checked, reason: p.reason ?? null, fragments: [...p.fragments], option: p.option ?? null });
   }
   for ( const m of reading?.mechanics ?? [] ) {
     const { status, reason } = statusOf(m);
@@ -91,13 +95,15 @@ export function summaryOf(reading, draft, fields, { catalogue={} }={}) {
     const why = (status === "recipe") ? "noRecipe" : (MANUAL_REASONS.includes(reason) ? reason : "engineCannot");
     // Already done by the item's data or a rule DAS · Core reads: nothing left to do.
     if ( m.covered ) continue;
-    out.manual.push({ kind: m.kind, reason: why, fragment: m.fragment ?? "" });
+    out.manual.push({ kind: m.kind, reason: why, fragment: m.fragment ?? "", option: m.option ?? null });
     span(m, "manual");
   }
   for ( const u of reading?.unread ?? [] ) {
     out.unread.push({ fragment: u.fragment ?? String(u) });
     span(u, "unread");
   }
+  // DAS · Core §620: the whole scaling part is the item's scaling when the sheet holds it (its later sentences too).
+  if ( reading?.scaling && ["slot", "cantrip"].includes(f.scaling?.mode) ) span(reading.scaling, "sheet");
   // The header fields a spell or an item states are on the sheet too (level, school, range…): painted, not listed.
   for ( const h of Object.values(reading?.header ?? {}) ) span(h, "sheet");
   if ( reading?.name ) span(reading.name, "sheet");
