@@ -6,11 +6,11 @@
  */
 import { MODULE_ID, loc, DAS_ENTRY, DAS_ENTRY_DONE, dasEntriesLast } from "./shared.mjs";
 import { entryDone, actorEntryDone } from "./core/verdict.mjs";
-import { registerSettings, readStore, creationOf } from "./adapter/store.mjs";
+import { registerSettings, readStore, creationOf, readConditions } from "./adapter/store.mjs";
 import * as anim from "./adapter/animations.mjs";
 import { choiceOf } from "./core/animations.mjs";
 import { install, homebrewPack } from "./adapter/compendium.mjs";
-import { registerRegistry, refresh, currentTable, packProblems } from "./runtime/registry.mjs";
+import { registerRegistry, listenForStatuses, refresh, currentTable, packProblems } from "./runtime/registry.mjs";
 import { Creator } from "./apps/creator.mjs";
 import { PacksManager, warnPackProblems } from "./apps/packs.mjs";
 import { VerdictWindow } from "./apps/verdict.mjs";
@@ -34,7 +34,12 @@ import { creaturesEnabled } from "./core/features.mjs";
 import { creaturesSoon, warnCreaturesSoon } from "./apps/soon.mjs";
 import { decorateUsageCard, REMINDER_AUDIENCE } from "./apps/reminder-card.mjs";
 import * as reminders from "./runtime/reminder.mjs";
+import * as conditions from "./runtime/conditions.mjs";
+import { ConditionCreator } from "./apps/condition-creator.mjs";
 
+
+// Custom conditions: DAS · Core asks for them at its own `init`, which may run before this module's.
+listenForStatuses();
 
 Hooks.once("init", () => {
   registerSettings(() => refresh());
@@ -86,7 +91,8 @@ Hooks.on("deleteActor", (actor, options) => creatures.onActorDeleted(actor, opti
 
 Hooks.once("ready", () => {
   // Les créations dont l'item a disparu (supprimé avant cette version, ou pendant qu'aucun MJ n'était là) : retirées, et dit au MJ.
-  install().then(() => workshop.cleanOrphans()).then(() => creatures.cleanCreatureOrphans()).catch(err => console.error(err));
+  install().then(() => workshop.cleanOrphans()).then(() => creatures.cleanCreatureOrphans()).then(() => conditions.cleanChangeDrafts())
+    .catch(err => console.error(err));
   warnPackProblems(packProblems());
   game.modules.get(MODULE_ID).api = Object.freeze({
     /** Ouvre le créateur ; avec un identifiant, rouvre cette création. */
@@ -99,6 +105,10 @@ Hooks.once("ready", () => {
     paste: () => PasteWindow.open(),
     /** Opens the creature window: paste a stat block (with `text`, read at once). Refused, with a "soon" notice, while creatures are off. */
     creature: ({ text=null }={}) => CreatureReview.open({ text }),
+    /** Opens the condition window; with an identifier, reopens that custom condition. */
+    condition: identifier => ConditionCreator.open(identifier ?? null),
+    /** The custom conditions of this world (raw store). */
+    conditions: () => readConditions().entries,
     /** The workshop's creatures (raw store). */
     creatures: () => readCreatures().entries,
     /** Les créations de ce monde (rangement brut). */
@@ -445,7 +455,7 @@ Hooks.once("ready", () => {
         .map(a => ({ id: a.id, step: a.draft?.step, texte: a.element?.innerText })),
       fermer: () => Promise.all(Array.from(foundry.applications.instances.values()).filter(a => (a instanceof Creator) || (a instanceof PacksManager)
         || (a instanceof VerdictWindow) || (a instanceof PasteWindow) || (a instanceof LibraryWindow)
-        || (a instanceof CreatureReview)).map(a => a.close())),
+        || (a instanceof CreatureReview) || (a instanceof ConditionCreator)).map(a => a.close())),
       // --- The library -------------------------------------------------------------------------------------------------------------
       /** The library's rows as gathered now (serialisable), and how long gathering took (ms). `textes`: run the text check too. */
       bibliotheque: async ({ textes=false }={}) => {
@@ -529,12 +539,43 @@ Hooks.once("ready", () => {
       paquets: () => packs.listPacks(),
       paquetActiver: ({ id, enabled=true }) => packs.setPackEnabled(id, enabled),
       paquetRetirer: ({ id, deleteItems=false }) => packs.removePack(id, { deleteItems }),
+      // --- Custom conditions ---------------------------------------------------------------------------------------------------
+      /** The custom conditions this world knows (its own, its packs'), and what DAS · Core holds of them. */
+      etats: () => ({ supported: engine.statusesSupported(), conditions: conditions.listConditions(),
+        declared: engine.listStatuses().map(s => ({ id: s.id, source: s.source, placement: s.placement, inForce: s.inForce, effectId: s.effectId })) }),
+      /** What stops a draft from being saved: `[[code, data]]`. */
+      etatProblemes: ({ identifier, condition, editing=false }) => conditions.problemsOf({ identifier, condition }, { editing }),
+      /** Saves a condition (created or edited): `{ saved, problems }`. */
+      etatEnregistrer: ({ identifier, condition, editing=false }) => conditions.saveConditionDraft(identifier, condition, { editing }),
+      /** Removes a condition of this world; `removeFromBearers`: also takes it off the creatures that carry it. */
+      etatRetirer: ({ identifier, removeFromBearers=false }) => conditions.removeCondition(identifier, { removeFromBearers }),
+      /** Who carries a condition: their names. */
+      etatPorteurs: ({ identifier }) => conditions.bearersOf(identifier).map(b => b.name),
+      /** Opens the condition window (a new one, or `identifier`), optionally at `step`; returns its text. */
+      etatFenetre: async ({ identifier=null, step=null, draft=null }={}) => {
+        const app = await ConditionCreator.open(identifier);
+        if ( draft ) { if ( draft.identifier ) Object.assign(app.draft, { identifier: draft.identifier, identifierTouched: true }); Object.assign(app.draft.condition, draft.condition ?? {}); }
+        if ( step ) app.draft.step = step;
+        await app.render({ force: true });
+        return { id: app.id, step: app.draft.step, texte: app.element.innerText,
+          boutons: Array.from(app.element.querySelectorAll("[data-action]")).map(b => ({ action: b.dataset.action, disabled: !!b.disabled })) };
+      },
+      /** Clicks an action of an open condition window (`next`, `prev`, `save`…): its step and text after. */
+      etatAction: async ({ id, action }) => {
+        const app = foundry.applications.instances.get(id);
+        const button = app?.element?.querySelector(`[data-action="${action}"]`);
+        if ( !button || button.disabled ) return false;
+        button.click();
+        await new Promise(resolve => setTimeout(resolve, 400));
+        const still = foundry.applications.instances.get(id);
+        return { open: !!still?.rendered, step: still?.draft?.step ?? null, texte: still?.element?.innerText ?? null };
+      },
       /** Le fichier d'un pack importé : `{ name, text }`. */
       paquetExporter: ({ id }) => packs.exportImportedPack(id),
       /** Un pack tiré de créations : `{ name, text, skipped }`. */
       exporterCreations: async args => {
-        const { name, text, skipped } = await packs.exportCreations(args ?? {});
-        return { name, text, skipped };
+        const { name, text, skipped, conditions: joined } = await packs.exportCreations(args ?? {});
+        return { name, text, skipped, conditions: joined };
       },
       /** Les sources que le moteur a reçues, et l'identifiant sous lequel il reconnaît un item (uuid). */
       sources: async ({ uuid }={}) => ({

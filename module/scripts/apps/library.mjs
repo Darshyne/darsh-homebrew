@@ -12,12 +12,13 @@
 import { MODULE_ID, loc, escape, log } from "../shared.mjs";
 import { searchWords } from "../core/creations.mjs";
 import { LIBRARY_KINDS, LIBRARY_STATES, LIBRARY_SORTS, LIBRARY_GROUPS, normalizePrefs, sortRows, groupRows, rowMatches, countRows } from "../core/library.mjs";
-import { collectLibrary, checkTexts, duplicateCreation, exportCreation, exportPack, kindLabel } from "../runtime/library.mjs";
+import { collectLibrary, checkTexts, duplicateCreation, exportCreation, exportCondition, exportPack, kindLabel } from "../runtime/library.mjs";
 import { removeCreation } from "../runtime/workshop.mjs";
 import { download } from "../runtime/packs.mjs";
 import { creationOf, LIBRARY_SETTING } from "../adapter/store.mjs";
 import * as engine from "../adapter/engine.mjs";
 import { Creator } from "./creator.mjs";
+import { ConditionCreator, confirmRemoveCondition } from "./condition-creator.mjs";
 import { CreatureReview } from "./creature-review.mjs";
 import { PacksManager } from "./packs.mjs";
 import { PasteWindow } from "./paste.mjs";
@@ -27,7 +28,7 @@ const { ApplicationV2, DialogV2 } = foundry.applications.api;
 
 /** Icons of the kinds (Font Awesome, Foundry's own), and of the states. */
 const KIND_ICONS = { spell: "fa-wand-sparkles", feature: "fa-star", weapon: "fa-khanda", equipment: "fa-shield-halved",
-  consumable: "fa-flask-vial", otherItem: "fa-box", creature: "fa-dragon", actor: "fa-user" };
+  consumable: "fa-flask-vial", otherItem: "fa-box", creature: "fa-dragon", actor: "fa-user", condition: "fa-heart-pulse" };
 const STATE_ICONS = { error: "fa-circle-xmark", orphan: "fa-link-slash", textChanged: "fa-file-pen", unknown: "fa-circle-question",
   inactive: "fa-power-off", partial: "fa-circle-half-stroke", empty: "fa-circle-dashed", valid: "fa-circle-check" };
 
@@ -83,6 +84,7 @@ export class LibraryWindow extends ApplicationV2 {
       remove: LibraryWindow.#onRemove,
       packs: () => PacksManager.open(),
       create: () => Creator.open(),
+      createCondition: () => ConditionCreator.open(),
       paste: () => PasteWindow.open(),
       layout: LibraryWindow.#onLayout,
       direction: LibraryWindow.#onDirection,
@@ -277,6 +279,11 @@ export class LibraryWindow extends ApplicationV2 {
   /** The numbers a row carries: automations, copies (or, for an actor, the managed items it carries). */
   #numbers(r) {
     const out = [];
+    if ( r.condition ) {
+      out.push(`<span data-tooltip="${escape(loc("Bibliotheque.PorteursAide"))}"><i class="fa-solid fa-users" inert></i> ${escape(loc("Bibliotheque.Porteurs", { n: r.count }))}</span>`);
+      if ( r.automations ) out.push(`<span data-tooltip="${escape(r.recipes.join(", "))}"><i class="fa-solid fa-gears" inert></i> ${escape(loc("Bibliotheque.CiteePar", { n: r.automations }))}</span>`);
+      return out.join("");
+    }
     if ( r.document === "Actor" ) out.push(`<span data-tooltip="${escape(loc("Bibliotheque.PorteAide"))}"><i class="fa-solid fa-suitcase" inert></i> ${escape(loc("Bibliotheque.Porte", { n: r.count }))}</span>`);
     else out.push(`<span data-tooltip="${escape(r.recipes.join(", ") || loc("Bibliotheque.AutomatisationsAide"))}"><i class="fa-solid fa-gears" inert></i> ${escape(loc("Bibliotheque.Automatisations", { n: r.automations }))}</span>`);
     const copies = r.copies.items + r.copies.actors;
@@ -297,6 +304,13 @@ export class LibraryWindow extends ApplicationV2 {
       if ( live && r.uuid && engine.verdictSupported() ) out.push(btn("verdict", "fa-magnifying-glass", "Bibliotheque.Action.Verdict"));
       return out.join("");
     }
+    // A custom condition: its window, its export, its removal (the world's own); a pack's is managed with its pack.
+    if ( r.condition ) {
+      if ( r.origin === "creation" ) out.push(btn("openRow", "fa-heart-pulse", "Bibliotheque.Action.Etat"), btn("exportRow", "fa-file-export", "Bibliotheque.Action.Exporter"),
+        btn("remove", "fa-trash", "Bibliotheque.Action.Retirer"));
+      else out.push(btn("exportRow", "fa-file-export", "Bibliotheque.Action.ExporterPaquet"), btn("packs", "fa-box-open", "Bibliotheque.Action.Paquets"));
+      return out.join("");
+    }
     if ( r.origin === "creation" ) out.push(btn("automation", "fa-flask", "Bibliotheque.Action.Automatisation"));
     if ( live && r.uuid ) out.push(btn("sheet", "fa-file-lines", "Bibliotheque.Action.Fiche"));
     if ( live && r.uuid && engine.verdictSupported() ) out.push(btn("verdict", "fa-magnifying-glass", "Bibliotheque.Action.Verdict"));
@@ -308,7 +322,7 @@ export class LibraryWindow extends ApplicationV2 {
   }
 
   #img(r, cls) {
-    const fallback = r.document === "Actor" ? "icons/svg/mystery-man.svg" : "icons/svg/item-bag.svg";
+    const fallback = r.document === "Actor" ? "icons/svg/mystery-man.svg" : r.condition ? "icons/svg/aura.svg" : "icons/svg/item-bag.svg";
     return `<img class="${cls} gold-icon" loading="lazy" src="${escape(r.img || fallback)}" alt="" draggable="false">`;
   }
 
@@ -344,7 +358,7 @@ export class LibraryWindow extends ApplicationV2 {
   #footer() {
     const btn = (action, icon, key) => `<button type="button" data-action="${action}"><i class="fa-solid ${icon}" inert></i> ${escape(loc(key))}</button>`;
     return `<footer class="dhb-lib-footer"><span class="dhb-lib-count"></span>
-      <span class="dhb-lib-buttons">${btn("create", "fa-flask", "Bibliotheque.Creer")}${btn("paste", "fa-paste", "Bibliotheque.Coller")}${btn("packs", "fa-box-open", "Bibliotheque.Paquets")}</span></footer>`;
+      <span class="dhb-lib-buttons">${btn("create", "fa-flask", "Bibliotheque.Creer")}${engine.statusesSupported() ? btn("createCondition", "fa-heart-pulse", "Bibliotheque.CreerEtat") : ""}${btn("paste", "fa-paste", "Bibliotheque.Coller")}${btn("packs", "fa-box-open", "Bibliotheque.Paquets")}</span></footer>`;
   }
 
   /** Hides what does not answer the search and the filters; counts what stays. No redrawing. */
@@ -415,6 +429,7 @@ export class LibraryWindow extends ApplicationV2 {
     const row = this.rowOf(target);
     if ( !row ) return;
     if ( row.creature ) return CreatureReview.manage(row.identifier);
+    if ( row.condition ) return (row.origin === "creation") ? ConditionCreator.open(row.identifier) : PacksManager.open();
     if ( row.origin === "creation" ) return Creator.open(row.identifier);
     return LibraryWindow.#openSheet(row);
   }
@@ -459,14 +474,16 @@ export class LibraryWindow extends ApplicationV2 {
   static async #onExport(event, target) {
     const row = this.rowOf(target);
     if ( !row ) return;
-    const file = (row.origin === "pack") ? await exportPack(row.originId) : await exportCreation(row.identifier);
+    const file = (row.origin === "pack") ? await exportPack(row.originId)
+      : row.condition ? await exportCondition(row.identifier) : await exportCreation(row.identifier);
     if ( !file ) return;
-    if ( file.skipped && Object.keys(file.skipped).length ) return ui.notifications.warn(loc("Bibliotheque.ExportVide", { name: row.name }));
+    if ( !row.condition && file.skipped && Object.keys(file.skipped).length ) return ui.notifications.warn(loc("Bibliotheque.ExportVide", { name: row.name }));
     download(file);
   }
 
   static async #onRemove(event, target) {
     const row = this.rowOf(target);
+    if ( row?.condition ) { if ( row.origin === "creation" ) await confirmRemoveCondition(row.identifier); return; }
     if ( row?.origin === "creation" ) await confirmRemoveCreation(row.identifier);
   }
 

@@ -35,6 +35,8 @@ import { reminderHtml } from "./reminder-card.mjs";
 const { ApplicationV2, DialogV2 } = foundry.applications.api;
 
 const STEPS = ["start", "nature", "identity", "native", "automation"];
+/** The nature that is no item: a custom condition. */
+const CONDITION_NATURE = "condition";
 
 export class Creator extends ApplicationV2 {
   /** @param {{identifier?: string}} options  une création existante à rouvrir */
@@ -258,7 +260,11 @@ export class Creator extends ApplicationV2 {
     const choices = Object.keys(NATURES).map(n => `<label class="dhb-nature">
       <input type="radio" name="nature" data-state="nature" value="${n}" ${this.draft.nature === n ? "checked" : ""}>
       ${escape(loc(`Nature.${n}`))}</label>`).join("");
-    return `<h3>${escape(loc("Nature.Titre"))}</h3><div class="dhb-natures">${choices}</div>`;
+    // A custom condition is no item: it has its own window (apps/condition-creator.mjs), reached from here.
+    const condition = engine.statusesSupported() ? `<label class="dhb-nature dhb-nature-condition">
+      <input type="radio" name="nature" data-state="nature" value="${CONDITION_NATURE}" ${this.draft.nature === CONDITION_NATURE ? "checked" : ""}>
+      <span>${escape(loc("EtatMaison.Nature"))}<br><span class="dhb-hint">${escape(loc("EtatMaison.NatureAide"))}</span></span></label>` : "";
+    return `<h3>${escape(loc("Nature.Titre"))}</h3><div class="dhb-natures">${choices}${condition}</div>`;
   }
 
   #identity(context) {
@@ -504,6 +510,12 @@ export class Creator extends ApplicationV2 {
 
   static #onNext() {
     const s = this.draft;
+    // The nature "condition": the condition window takes over, this one closes.
+    if ( (s.step === "nature") && (s.nature === CONDITION_NATURE) ) {
+      game.modules.get(MODULE_ID)?.api?.condition?.();
+      s.saved = true;
+      return this.close();
+    }
     s.step = { start: s.sourceUuid ? "identity" : "nature", nature: "identity", native: "automation" }[s.step] ?? s.step;
     if ( (s.step === "identity") && !s.sourceUuid && !s.img ) s.img = Item.implementation.getDefaultArtwork?.({ type: NATURES[s.nature].type })?.img ?? "";
     this.render();

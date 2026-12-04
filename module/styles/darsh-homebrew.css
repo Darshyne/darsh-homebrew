@@ -475,3 +475,19 @@ mark.dhb-paint-unread { --dhb-g: var(--dhb-g-unread); text-decoration: underline
 .dhb-soon-note { display: flex; align-items: center; gap: 0.4rem; margin: 0; padding: 0.4rem 0.6rem; border-radius: 6px;
   border: 1px solid currentColor; }
 .das-settings__card[data-tool="dhb-creature-soon"], .das-settings__tool:has([data-tool="dhb-creature-soon"]) { opacity: 0.55; filter: grayscale(0.8); cursor: help; }
+
+/* The condition window (apps/condition-creator.mjs): the system's variables only. */
+.dhb-condition .dhb-condition-section { margin: 0.5rem 0 0.75rem; }
+.dhb-condition .dhb-condition-section h4 { margin: 0 0 0.25rem; }
+.dhb-condition .dhb-condition-group { margin: 0.25rem 0; }
+.dhb-condition .dhb-condition-boxes { display: grid; grid-template-columns: repeat(auto-fill, minmax(11rem, 1fr)); gap: 0.15rem 0.75rem; }
+.dhb-condition .dhb-condition-boxes label { display: flex; align-items: center; gap: 0.35rem; }
+.dhb-condition .dhb-condition-boxes img { width: 1.25rem; height: 1.25rem; border: none; flex: none; }
+.dhb-condition .dhb-condition-kinds { display: grid; grid-template-columns: 1fr 1fr; gap: 0.5rem; }
+.dhb-condition .dhb-condition-kinds label { display: flex; align-items: flex-start; gap: 0.5rem; }
+.dhb-condition .dhb-condition-advanced { margin-top: 0.75rem; border-top: 1px solid var(--dnd5e-color-faint, currentColor); padding-top: 0.5rem; }
+.dhb-condition .dhb-condition-advanced > summary { cursor: pointer; font-weight: bold; }
+.dhb-condition .dhb-condition-card { display: flex; align-items: center; gap: 0.75rem; margin-bottom: 0.5rem; }
+.dhb-condition .dhb-condition-card img { width: 3rem; height: 3rem; border: none; }
+.dhb-condition textarea { width: 100%; resize: vertical; }
+.dhb-nature-condition { grid-column: 1 / -1; display: flex; align-items: flex-start; gap: 0.5rem; }

@@ -3,13 +3,16 @@
  * monde, état (actif ou non, et pourquoi), ordre d'enregistrement auprès du moteur, conflits, export.
  *
  * Un pack est un fichier JSON qui ne porte que des règles, indexées par identifiant dnd5e :
- *   { format: "das-pack", formatVersion: 2, id, title, version, authors, license, contentVersion,
+ *   { format: "das-pack", formatVersion: 3, id, title, version, authors, license, contentVersion,
  *     requires: { "dnd5e-combat": ">=0.267.0", modules: [] }, sources: { idDocument: identifiant }, rules: { identifiant: entrée },
- *     aliases: { foreignIdentifier: engineIdentifier }, items?: { documents: [] } }
+ *     aliases: { foreignIdentifier: engineIdentifier }, conditions?: { identifier: condition }, items?: { documents: [] } }
  *
  * Format 2 (Homebrew ++ lot 2): `aliases` — items that are the same spell or feature under another identifier are read under the
  * engine's — and, in `rules`, role selectors (`@save`, `@attack:2`, `@effect:1`) wherever an entry takes an activity or effect id:
  * plain schema entries, validated by the engine like the rest. A format 1 file is read as a format 2 file without aliases.
+ *
+ * Format 3: `conditions` — the custom conditions the pack's rules inflict or read (core/conditions.mjs), declared to DAS · Core
+ * with the pack, under its source. A format 2 file is read as a format 3 file without conditions; a pack may hold conditions only.
  *
  * Rangement (réglage monde `packs`, à part des créations) :
  *   { v: 1, packs: { <id>: { pack, enabled, importedAt } } }
@@ -19,9 +22,10 @@
  */
 import { readAnimations } from "./animations.mjs";
 import { isIdentifier } from "./creations.mjs";
+import { readConditions, conditionConflicts } from "./conditions.mjs";
 
 export const PACK_FORMAT = "das-pack";
-export const FORMAT_VERSION = 2;
+export const FORMAT_VERSION = 3;
 export const PACKS_STORE_VERSION = 1;
 /** La source sous laquelle un pack importé est enregistré auprès du moteur (provenance lisible : « pack:mon-pack »). */
 export const SOURCE_PREFIX = "pack:";
@@ -32,21 +36,23 @@ export const ENGINE_ID = "dnd5e-combat";
  * sans migration, ou plus récente que celle de l'atelier, est refusé.
  * 1 → 2: the format gains `aliases`; a format 1 pack has none. (A key named `aliases` in a format 1 file was an unknown key,
  * ignored: it is dropped, not promoted.)
+ * 2 → 3: the format gains `conditions`; a format 2 pack has none (the same rule: an unknown key then, dropped).
  */
 export const FORMAT_MIGRATIONS = Object.freeze({
-  1: pack => ({ ...pack, aliases: {} })
+  1: pack => ({ ...pack, aliases: {} }),
+  2: ({ conditions: _dropped, ...pack }) => pack
 });
 
 /** Les codes des problèmes (une clé de traduction chacun, tests/lang.test.mjs). */
 export const ISSUE_CODES = Object.freeze([
   "NotJson", "NotObject", "Format", "FormatVersion", "FormatNewer", "FormatNoMigration", "Id", "Title", "Version", "Authors",
   "License", "ContentVersion", "Requires", "EngineRange", "Modules", "Sources", "Aliases", "Rules", "RulesEmpty", "Items",
-  "UnknownKey", "Animations"
+  "UnknownKey", "Animations", "Conditions"
 ]);
 
 /** Les raisons pour lesquelles un pack enregistré n'agit pas (ou agit en partie). */
 export const STATUS_CODES = Object.freeze(["Disabled", "MissingModules", "ContentVersion", "EngineVersion", "SourcesUnsupported",
-  "AliasesUnsupported", "CoreCovers", "DataFixes"]);
+  "AliasesUnsupported", "ConditionsUnsupported", "CoreCovers", "DataFixes"]);
 
 /**
  * Keys that repair an item's data and are no rule (the engine's `DATA_ONLY_KEYS`, issue dnd5e-combat#243): an engine entry that
@@ -55,7 +61,7 @@ export const STATUS_CODES = Object.freeze(["Disabled", "MissingModules", "Conten
  */
 export const DATA_ONLY_KEYS = Object.freeze(["dataFixes", "spellFixes"]);
 
-const KNOWN_KEYS = ["format", "formatVersion", "id", "title", "version", "authors", "license", "contentVersion", "requires", "sources", "aliases", "rules", "items", "animations"];
+const KNOWN_KEYS = ["format", "formatVersion", "id", "title", "version", "authors", "license", "contentVersion", "requires", "sources", "aliases", "rules", "items", "animations", "conditions"];
 const isObject = v => (typeof v === "object") && (v !== null) && !Array.isArray(v);
 const issue = (code, data={}) => ({ code, data });
 const isDocId = v => (typeof v === "string") && /^[A-Za-z0-9]{16}$/.test(v);
@@ -146,11 +152,11 @@ function localAliasErrors(aliases) {
  * Lit un pack (objet déjà tiré du JSON) : format, champs, sources, alias, et chaque règle validée par le moteur.
  * @param {object} raw
  * @param {{validate: (entry: object) => string[], validateSources?: (sources: object) => string[],
- *   validateAliases?: (aliases: object) => string[]}} engine
+ *   validateAliases?: (aliases: object) => string[], validateCondition?: (definition: object, pack: object) => string[]}} engine
  * @returns {{pack: object|null, errors: object[], ruleErrors: Record<string, string[]>, warnings: object[]}}
  *   `pack` : la forme rangée (champs connus seulement), même en présence d'erreurs si sa structure est lisible.
  */
-export function readPack(raw, { validate, validateSources=localSourceErrors, validateAliases=localAliasErrors, checkAnimations=null }) {
+export function readPack(raw, { validate, validateSources=localSourceErrors, validateAliases=localAliasErrors, checkAnimations=null, validateCondition=null }) {
   const migrated = migratePack(raw);
   if ( !migrated.pack ) return { pack: null, errors: migrated.errors, ruleErrors: {}, warnings: [] };
   const p = migrated.pack;
@@ -196,11 +202,16 @@ export function readPack(raw, { validate, validateSources=localSourceErrors, val
     else aliases = { ...p.aliases };
   }
 
+  // Format 3: the custom conditions, each checked by DAS · Core when it declares statuses. A wrong one refuses the import.
+  const readC = readConditions(p.conditions, validateCondition ? definition => validateCondition(definition, p) : null);
+  if ( readC.errors.length ) errors.push(issue("Conditions", { errors: readC.errors.join(" ; ") }));
+  const conditions = readC.conditions;
+
   const rules = {};
   const ruleErrors = {};
   if ( !isObject(p.rules) ) errors.push(issue("Rules"));
   else {
-    if ( !Object.keys(p.rules).length ) errors.push(issue("RulesEmpty"));
+    if ( !Object.keys(p.rules).length && !Object.keys(conditions).length && !readC.errors.length ) errors.push(issue("RulesEmpty"));
     for ( const [id, entry] of Object.entries(p.rules) ) {
       // Pas d'affectation simple : sous la clé « __proto__ » (clé propre après JSON.parse), elle changerait le prototype du
       // relevé au lieu d'y inscrire l'erreur, et la règle serait écartée sans que l'import soit refusé.
@@ -235,6 +246,7 @@ export function readPack(raw, { validate, validateSources=localSourceErrors, val
     requires: { ...(engineRange ? { [ENGINE_ID]: engineRange } : {}), modules },
     sources, aliases, rules: structuredClone(rules),
     ...(Object.keys(animations).length ? { animations } : {}),
+    ...(Object.keys(conditions).length ? { conditions } : {}),
     ...(items ? { items } : {})
   };
   return { pack, errors, ruleErrors, warnings };
@@ -310,6 +322,7 @@ export function packStatus(record, env) {
   if ( range && !satisfies(env.engineVersion, range) ) reasons.push(issue("EngineVersion", { range, version: env.engineVersion }));
   if ( Object.keys(pack.sources ?? {}).length && !env.sourcesSupported ) warnings.push(issue("SourcesUnsupported"));
   if ( Object.keys(pack.aliases ?? {}).length && !env.aliasesSupported ) warnings.push(issue("AliasesUnsupported"));
+  if ( Object.keys(pack.conditions ?? {}).length && !env.statusesSupported ) warnings.push(issue("ConditionsUnsupported"));
   const covered = coverage(pack.rules, env.builtinKeys);
   const notes = [];
   const over = covered.filter(c => c.shipped.length).map(c => c.identifier);
@@ -365,7 +378,7 @@ export function registrationPlan(store, env) {
     .filter(rec => packStatus(rec, env).active)
     .sort((a, b) => a.pack.id.localeCompare(b.pack.id))
     .map(({ pack }) => ({ source: sourceOf(pack.id), id: pack.id, table: pack.rules, sources: pack.sources ?? {}, aliases: pack.aliases ?? {},
-      animations: pack.animations ?? {} }));
+      animations: pack.animations ?? {}, conditions: pack.conditions ?? {} }));
 }
 
 /**
@@ -424,7 +437,7 @@ export function aliasConflicts({ plan, creations=[], creationsSource="creations"
  * Ce que le MJ voit avant d'accepter un import. `canImport` : aucune erreur (rien d'invalide n'entre, SPEC §9). Un module requis
  * absent ou une autre version du schéma n'empêchent pas l'import : le pack est rangé, inactif, et le MJ le sait.
  */
-export function summarizeImport(raw, { engine, store, env, creations=[], builtin=() => false }) {
+export function summarizeImport(raw, { engine, store, env, creations=[], builtin=() => false, worldConditions=[] }) {
   const { pack, errors, ruleErrors, warnings } = readPack(raw, engine);
   if ( !pack ) return { pack: null, errors, ruleErrors, warnings, canImport: false };
   const identifiers = Object.keys(pack.rules).sort();
@@ -432,7 +445,7 @@ export function summarizeImport(raw, { engine, store, env, creations=[], builtin
   const status = packStatus({ pack, enabled: true }, env);
   // Le plan tel qu'il serait après l'import (ce pack compris, même inactif, pour dire ses conflits).
   const others = registrationPlan(withoutPack(store, pack.id), env);
-  const plan = [...others, { source: sourceOf(pack.id), id: pack.id, table: pack.rules, aliases: pack.aliases }].sort((a, b) => a.id.localeCompare(b.id));
+  const plan = [...others, { source: sourceOf(pack.id), id: pack.id, table: pack.rules, aliases: pack.aliases, conditions: pack.conditions ?? {} }].sort((a, b) => a.id.localeCompare(b.id));
   const mine = sourceOf(pack.id);
   const aliased = aliasConflicts({ plan, creations, builtin });
   return {
@@ -444,6 +457,11 @@ export function summarizeImport(raw, { engine, store, env, creations=[], builtin
     aliasCount: Object.keys(pack.aliases).length,
     aliases: Object.keys(pack.aliases).sort().map(alias => ({ alias, target: pack.aliases[alias] })),
     itemCount: pack.items?.documents?.length ?? 0,
+    // Format 3: the custom conditions the pack brings, and those another pack or the world declares under the same identifier
+    // (merge order: packs by id, then the world's own — the last one wins).
+    conditionCount: Object.keys(pack.conditions ?? {}).length,
+    conditions: Object.keys(pack.conditions ?? {}).sort().map(identifier => ({ identifier, name: pack.conditions[identifier].name })),
+    conditionConflicts: conditionConflicts({ plan, world: worldConditions }).filter(c => c.sources.includes(mine)),
     modules: pack.requires.modules.map(id => ({ id, present: env.isModuleActive(id) })),
     engine: { range: pack.requires[ENGINE_ID] ?? "", version: env.engineVersion, ok: !pack.requires[ENGINE_ID] || satisfies(env.engineVersion, pack.requires[ENGINE_ID]) },
     contentVersion: { pack: pack.contentVersion, engine: env.contentVersion, ok: pack.contentVersion === env.contentVersion },
@@ -464,14 +482,15 @@ export function summarizeImport(raw, { engine, store, env, creations=[], builtin
 /**
  * Un pack tiré d'une table de règles (les créations de l'atelier, déjà compilées et validées) et de métadonnées.
  * @param {{id: string, title: string, version?: string, authors?: string[], license?: string, contentVersion: number,
- *   engineRange?: string, modules?: string[], sources?: object, aliases?: object, rules: object, documents?: object[]}} meta
+ *   engineRange?: string, modules?: string[], sources?: object, aliases?: object, rules: object, documents?: object[], conditions?: object}} meta
  */
-export function buildPack({ id, title, version="1.0.0", authors=[], license="", contentVersion, engineRange="", modules=[], sources={}, aliases={}, rules, documents=[], animations={} }) {
+export function buildPack({ id, title, version="1.0.0", authors=[], license="", contentVersion, engineRange="", modules=[], sources={}, aliases={}, rules, documents=[], animations={}, conditions={} }) {
   return {
     format: PACK_FORMAT, formatVersion: FORMAT_VERSION, id, title, version, authors, license, contentVersion,
     requires: { ...(engineRange ? { [ENGINE_ID]: engineRange } : {}), modules },
     sources, aliases, rules,
     ...(Object.keys(animations).length ? { animations } : {}),
+    ...(Object.keys(conditions).length ? { conditions } : {}),
     ...(documents.length ? { items: { documents } } : {})
   };
 }
@@ -479,9 +498,10 @@ export function buildPack({ id, title, version="1.0.0", authors=[], license="", 
 /** Le texte du fichier : clés des règles triées, pour qu'un export se compare d'une version à l'autre. */
 export function packToJson(pack) {
   const sorted = obj => Object.fromEntries(Object.keys(obj ?? {}).sort().map(k => [k, obj[k]]));
-  const { items, animations, ...rest } = pack;
+  const { items, animations, conditions, ...rest } = pack;
   return JSON.stringify({ ...rest, formatVersion: FORMAT_VERSION, sources: sorted(pack.sources), aliases: sorted(pack.aliases), rules: sorted(pack.rules),
     ...(animations && Object.keys(animations).length ? { animations: sorted(animations) } : {}),
+    ...(conditions && Object.keys(conditions).length ? { conditions: sorted(conditions) } : {}),
     ...(items ? { items } : {}) }, null, 2);
 }
 

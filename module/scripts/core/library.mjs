@@ -11,7 +11,7 @@
 import { searchKey, searchWords, matchesSearch } from "./creations.mjs";
 
 /** How the GM sorts rows, in this order (the kind filter, the grouping by kind). */
-export const LIBRARY_KINDS = Object.freeze(["spell", "feature", "weapon", "equipment", "consumable", "otherItem", "creature", "actor"]);
+export const LIBRARY_KINDS = Object.freeze(["spell", "feature", "weapon", "equipment", "consumable", "otherItem", "creature", "actor", "condition"]);
 
 /**
  * The states a row can be in, from the most to the least worrying (an actor takes the most worrying of what it carries).
@@ -201,6 +201,31 @@ export function creatureRow({ identifier, creature, entry=null, exists, features
     updated: entry?._stats?.modifiedTime ?? null, hasSource: true
   };
   row.search = searchOf(row, [...features, ...labels]);
+  return row;
+}
+
+/**
+ * The row of a custom condition: no Foundry document stands behind it (`document: "Condition"`), it opens the condition window.
+ * @param {object} args
+ * @param {string} args.identifier
+ * @param {object} args.condition       the stored condition
+ * @param {"creation"|"pack"} args.origin
+ * @param {{id: string, title: string}|null} [args.pack]
+ * @param {boolean} [args.inForce]      DAS · Core declares it (false: its pack is off, or another source declares the same identifier)
+ * @param {number} [args.bearers]       the creatures that carry it
+ * @param {string[]} [args.usedBy]      the creations whose automations cite it
+ * @param {string[]} [args.labels]
+ */
+export function conditionRow({ identifier, condition, origin, pack=null, inForce=true, bearers=0, usedBy=[], labels=[] }) {
+  const row = {
+    key: `condition:${pack ? `${pack.id}:` : ""}${identifier}`, document: "Condition", uuid: null,
+    name: condition?.name || identifier, img: condition?.img || null, type: null, subtype: condition?.kind ?? null,
+    kind: "condition", identifier, origin, originId: pack?.id ?? null, ...(pack ? { originTitle: pack.title } : {}),
+    state: inForce ? "valid" : "inactive", errors: [], recipes: [...usedBy], automations: usedBy.length,
+    copies: { items: 0, actors: 0 }, count: bearers, condition: true,
+    updated: null, hasSource: false
+  };
+  row.search = searchOf(row, labels);
   return row;
 }
 

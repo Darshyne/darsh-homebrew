@@ -94,8 +94,9 @@ export function validators() {
  * Ce qui décide si un pack agit dans ce monde : version du moteur et de son schéma, modules actifs, sources enregistrables.
  * `aliasesSupported`: the engine registers aliases (`api.content.aliases`). `builtinKeys(id)`: the entry the engine itself ships
  * under an identifier, tables apart (`api.content.builtin`), or null.
+ * `statusesSupported`: the engine declares custom conditions (`api.statuses`).
  * @returns {{engineVersion: string, contentVersion: number, isModuleActive: (id: string) => boolean, sourcesSupported: boolean,
- *   aliasesSupported: boolean, builtinKeys: (id: string) => (object|null)}}
+ *   aliasesSupported: boolean, statusesSupported: boolean, builtinKeys: (id: string) => (object|null)}}
  */
 export function environment() {
   const api = content();
@@ -105,6 +106,7 @@ export function environment() {
     isModuleActive: id => !!game.modules.get(id)?.active,
     sourcesSupported: typeof api?.sources === "function",
     aliasesSupported: typeof api?.aliases === "function",
+    statusesSupported: statusesSupported(),
     builtinKeys: id => api?.builtin?.[id] ?? null
   };
 }
@@ -188,4 +190,51 @@ export function rulesFor(identifier) {
   const target = alias ?? identifier;
   const keys = Object.keys(api.shipped[target] ?? {}).filter(k => !NOT_RULES.includes(k));
   return keys.length ? { identifier: target, keys, entry: api.shipped[target] } : null;
+}
+
+/* -------------------------------------------------------------------------------------------------------------------------- */
+/*  Custom conditions — DAS · Core's `api.statuses`                                                                           */
+/* -------------------------------------------------------------------------------------------------------------------------- */
+
+/** DAS · Core's status API, or null (an older DAS · Core: no custom condition). */
+export function statuses() {
+  const api = game.modules.get(ENGINE_ID)?.api?.statuses;
+  return (typeof api?.register === "function") ? api : null;
+}
+
+export const statusesSupported = () => !!statuses();
+
+/** Declares (or replaces) the conditions of a source with DAS · Core, on this client. */
+export function registerStatuses(source, definitions) {
+  return statuses()?.register(source, definitions) ?? null;
+}
+
+/** Removes what a source declared. */
+export function unregisterStatuses(source) {
+  return statuses()?.unregister(source) ?? false;
+}
+
+/** Every declared condition, with its source and whether it is in force. */
+export function listStatuses() {
+  return statuses()?.list() ?? [];
+}
+
+/** What DAS · Core says of a definition (empty = valid); `beside`: the identifiers declared with it. */
+export function validateStatus(definition, options) {
+  return statuses()?.validate(definition, options) ?? [];
+}
+
+/** The things dnd5e does by itself that a condition may join ("noMovement"…), as DAS · Core lists them in this world. */
+export function statusEffectKeys() {
+  return statuses()?.effects() ?? [];
+}
+
+/** Is this identifier a condition of dnd5e, of Foundry or of DAS · Core itself? */
+export function isReservedStatus(id) {
+  return statuses()?.isReserved(id) ?? false;
+}
+
+/** The id of the effect a condition creates on a creature. */
+export function statusEffectId(id) {
+  return statuses()?.effectId(id) ?? null;
 }

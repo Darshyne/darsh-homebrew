@@ -8,6 +8,7 @@ import { MODULE_ID } from "../shared.mjs";
 import { normalizeStore, withCreation } from "../core/creations.mjs";
 import { normalizePacksStore } from "../core/packs.mjs";
 import { normalizeCreatures } from "../core/creatures.mjs";
+import { normalizeConditions, withCondition } from "../core/conditions.mjs";
 
 export const STORE_SETTING = "creations";
 export const PACKS_SETTING = "packs";
@@ -18,9 +19,17 @@ export const LIBRARY_SETTING = "library";
 /** The workshop's creatures (core/creatures.mjs) and the world compendium that holds their actors. */
 export const CREATURES_SETTING = "creatures";
 export const CREATURES_PACK_SETTING = "creaturesPack";
+/** The custom conditions of this world (core/conditions.mjs). */
+export const CONDITIONS_SETTING = "conditions";
+
+let registered = false;
 
 /** @param {Function} onChange  appelée sur chaque client quand une création ou un pack change */
 export function registerSettings(onChange) {
+  // Called from `init`, or earlier by DAS · Core's status hook (runtime/registry.mjs): once.
+  if ( registered ) return;
+  registered = true;
+  game.settings.register(MODULE_ID, CONDITIONS_SETTING, { scope: "world", config: false, type: Object, default: {}, onChange });
   game.settings.register(MODULE_ID, STORE_SETTING, { scope: "world", config: false, type: Object, default: {}, onChange });
   game.settings.register(MODULE_ID, PACKS_SETTING, { scope: "world", config: false, type: Object, default: {}, onChange });
   game.settings.register(MODULE_ID, PACK_SETTING, { scope: "world", config: false, type: String, default: "" });
@@ -75,4 +84,19 @@ export async function saveCreatures(store) {
 /** Writes the creations store as a whole (several changes in one write). GM only. */
 export async function saveStore(store) {
   return game.settings.set(MODULE_ID, STORE_SETTING, store);
+}
+
+/** The custom conditions of this world. */
+export function readConditions() {
+  return normalizeConditions(game.settings.get(MODULE_ID, CONDITIONS_SETTING));
+}
+
+/** Writes (or removes, with `null`) a custom condition. GM only. */
+export async function saveCondition(identifier, condition) {
+  return game.settings.set(MODULE_ID, CONDITIONS_SETTING, withCondition(readConditions(), identifier, condition));
+}
+
+/** Writes the conditions store as a whole. GM only. */
+export async function saveConditions(store) {
+  return game.settings.set(MODULE_ID, CONDITIONS_SETTING, normalizeConditions(store));
 }

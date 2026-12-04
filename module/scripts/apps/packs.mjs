@@ -8,7 +8,8 @@
  * Toute la logique est dans runtime/packs.mjs ; ici, seulement l'affichage et les clics.
  */
 import { MODULE_ID, loc, escape } from "../shared.mjs";
-import { readStore } from "../adapter/store.mjs";
+import { readStore, readConditions } from "../adapter/store.mjs";
+import { packConditionBearers } from "../runtime/conditions.mjs";
 import { previewPack, importPack, setPackEnabled, removePack, listPacks, exportImportedPack, exportCreations, download } from "../runtime/packs.mjs";
 import { suggestIdentifier } from "../core/creations.mjs";
 
@@ -102,7 +103,8 @@ export class PacksManager extends ApplicationV2 {
           <button type="button" class="dhb-icon" data-action="remove" title="${escape(loc("Paquet.Retirer"))}"><i class="fa-solid fa-trash"></i></button>
         </header>
         <p class="dhb-hint">${escape(loc("Paquet.Ligne", { authors: p.authors.join(", ") || "—", rules: p.ruleCount, sources: p.sourceCount, items: p.itemCount }))}${
-          p.aliasCount ? ` · ${escape(loc("Paquet.LigneAlias", { aliases: p.aliasCount }))}` : ""}</p>
+          p.aliasCount ? ` · ${escape(loc("Paquet.LigneAlias", { aliases: p.aliasCount }))}` : ""}${
+          p.conditionCount ? ` · ${escape(loc("Paquet.LigneEtats", { n: p.conditionCount }))}` : ""}</p>
         <p class="dhb-pack-state">${escape(loc(`Paquet.Statut.${state}`))}</p>
         ${reasons ? `<ul class="dhb-reasons">${reasons}</ul>` : ""}
         ${notes ? `<ul class="dhb-reasons dhb-hint">${notes}</ul>` : ""}
@@ -139,6 +141,8 @@ export class PacksManager extends ApplicationV2 {
         { identifier: c.identifier, keys: c.shipped.join(", "), same: c.same.join(", ") })),
       ...s.coverage.filter(c => c.fixes.length).map(c => loc("Paquet.Couvert.Corrections", { identifier: c.identifier, keys: c.fixes.join(", ") }))
     ].map(text => `<li>${escape(text)}</li>`).join("");
+    const conditions = (s.conditions ?? []).map(c => `<li>${escape(c.name)} <code>${escape(c.identifier)}</code></li>`).join("");
+    const conditionConflicts = (s.conditionConflicts ?? []).map(c => `<li><code>${escape(c.identifier)}</code> : ${escape(c.sources.map(sourceLabel).join(" < "))}</li>`).join("");
     const status = s.status.active ? "" : `<p class="dhb-error">${escape(loc("Paquet.SeraInactif"))}</p>
       <ul class="dhb-reasons">${s.status.reasons.map(r => `<li>${escape(describe("Etat", r))}</li>`).join("")}</ul>`;
     return `<h3>${escape(loc("Paquet.Resume"))}</h3>
@@ -152,6 +156,7 @@ export class PacksManager extends ApplicationV2 {
         ${row(loc("Paquet.Champ.Sources"), escape(String(s.sourceCount)))}
         ${row(loc("Paquet.Champ.Alias"), escape(String(s.aliasCount)))}
         ${row(loc("Paquet.Champ.Items"), escape(String(s.itemCount)))}
+        ${s.conditionCount ? row(loc("Paquet.Champ.Etats"), escape(String(s.conditionCount))) : ""}
         ${row(loc("Paquet.Champ.Moteur"), escape(`${s.engine.range || "—"} (${s.engine.version})`), s.engine.ok)}
         ${row(loc("Paquet.Champ.Schema"), escape(`${s.contentVersion.pack} / ${s.contentVersion.engine}`), s.contentVersion.ok)}
         ${row(loc("Paquet.Champ.Modules"), modules, s.modules.every(m => m.present))}
@@ -163,6 +168,9 @@ export class PacksManager extends ApplicationV2 {
       ${coverage ? `<h4>${escape(loc("Paquet.Couvert.Titre"))}</h4><p class="dhb-hint">${escape(loc("Paquet.Couvert.Aide"))}</p><ul class="dhb-reasons">${coverage}</ul>` : ""}
       ${aliasConflicts ? `<h4>${escape(loc("Paquet.Alias.Conflits"))}</h4><p class="dhb-hint">${escape(loc("Paquet.Alias.ConflitsAide"))}</p><ul class="dhb-reasons">${aliasConflicts}</ul>` : ""}
       ${conflicts ? `<h4>${escape(loc("Paquet.Conflits"))}</h4><p class="dhb-hint">${escape(loc("Paquet.ConflitsAide"))}</p><ul class="dhb-reasons">${conflicts}</ul>` : ""}
+      ${conditionConflicts ? `<h4>${escape(loc("Paquet.Etats.Conflits"))}</h4><p class="dhb-hint">${escape(loc("Paquet.Etats.ConflitsAide"))}</p><ul class="dhb-reasons">${conditionConflicts}</ul>` : ""}
+      ${conditions ? `<details open><summary>${escape(loc("Paquet.Etats.Liste", { n: s.conditionCount }))}</summary>
+        <p class="dhb-hint">${escape(loc("Paquet.Etats.Aide"))}</p><ul class="dhb-reasons">${conditions}</ul></details>` : ""}
       <details><summary>${escape(loc("Paquet.Identifiants", { n: s.ruleCount }))}</summary>
         <p class="dhb-ids">${s.identifiers.map(i => `<code>${escape(i)}</code>`).join(" ")}</p></details>
       ${aliases ? `<details open><summary>${escape(loc("Paquet.Alias.Liste", { n: s.aliasCount }))}</summary>
@@ -176,11 +184,18 @@ export class PacksManager extends ApplicationV2 {
     const list = creations.length ? creations.map(([id, c]) => `<label class="dhb-nature">
       <input type="checkbox" data-export="pick" value="${escape(id)}" ${d.identifiers.includes(id) ? "checked" : ""}>
       ${escape(c.name)} <span class="dhb-hint">${escape(id)}</span></label>`).join("") : `<p>${escape(loc("Paquet.Export.Aucune"))}</p>`;
+    const world = Object.entries(readConditions().entries);
+    const conditionList = world.length ? `<h4>${escape(loc("Paquet.Export.Etats"))}</h4>
+      <p class="dhb-hint">${escape(loc("Paquet.Export.EtatsAide"))}</p>
+      <div class="dhb-natures">${world.map(([id, c]) => `<label class="dhb-nature">
+        <input type="checkbox" data-export="pickCondition" value="${escape(id)}" ${d.conditions.includes(id) ? "checked" : ""}>
+        ${escape(c.name)} <span class="dhb-hint">${escape(id)}</span></label>`).join("")}</div>` : "";
     const field = (key, label, value, hint="") => `<label class="dhb-field"><span class="dhb-label">${escape(label)}</span>
       <input type="text" data-export="${key}" value="${escape(value)}">${hint ? `<span class="dhb-hint">${escape(hint)}</span>` : ""}</label>`;
     return `<h3>${escape(loc("Paquet.Export.Titre"))}</h3>
       <p class="dhb-hint">${escape(loc("Paquet.Export.Explication"))}</p>
       <div class="dhb-natures">${list}</div>
+      ${conditionList}
       ${field("title", loc("Paquet.Champ.Titre"), d.title)}
       ${field("id", loc("Paquet.Champ.Id"), d.id, loc("Paquet.Export.IdAide"))}
       ${field("version", loc("Paquet.Champ.Version"), d.version)}
@@ -197,7 +212,7 @@ export class PacksManager extends ApplicationV2 {
     if ( this.view === "summary" ) return `<footer class="dhb-footer">${btn("back", "fa-solid fa-arrow-left", "Bouton.Precedent")}
       ${btn("accept", "fa-solid fa-check", this.summary?.decision === "new" ? "Paquet.Accepter" : "Paquet.MettreAJour", !this.summary?.canImport)}</footer>`;
     if ( this.view === "export" ) return `<footer class="dhb-footer">${btn("back", "fa-solid fa-arrow-left", "Bouton.Precedent")}
-      ${btn("exportCreations", "fa-solid fa-file-export", "Paquet.Export.Bouton", !this.exportDraft.identifiers.length)}</footer>`;
+      ${btn("exportCreations", "fa-solid fa-file-export", "Paquet.Export.Bouton", !this.exportDraft.identifiers.length && !this.exportDraft.conditions.length)}</footer>`;
     return `<footer class="dhb-footer">${btn("exportForm", "fa-solid fa-file-export", "Paquet.Export.Ouvrir")}
       ${btn("pick", "fa-solid fa-file-import", "Paquet.Importer")}</footer>`;
   }
@@ -216,6 +231,10 @@ export class PacksManager extends ApplicationV2 {
     const d = this.exportDraft;
     if ( key === "pick" ) {
       d.identifiers = d.identifiers.filter(i => i !== el.value).concat(el.checked ? [el.value] : []);
+      this.render();
+    }
+    else if ( key === "pickCondition" ) {
+      d.conditions = d.conditions.filter(i => i !== el.value).concat(el.checked ? [el.value] : []);
       this.render();
     }
     else if ( key === "includeItems" ) d.includeItems = el.checked;
@@ -274,10 +293,14 @@ export class PacksManager extends ApplicationV2 {
     const rec = listPacks().find(p => p.id === id);
     if ( !rec ) return;
     const items = rec.itemCount ? `<label><input type="checkbox" name="deleteItems"> ${escape(loc("Paquet.RetirerItems", { n: rec.itemCount }))}</label>` : "";
+    // The custom conditions of the pack that creatures still carry: said, and left on them (ordinary effects).
+    const left = packConditionBearers(id);
+    const carried = left.length ? `<p class="dhb-warn"><i class="fa-solid fa-triangle-exclamation"></i> ${escape(loc("Paquet.Etats.Restent",
+      { list: left.map(c => loc("Paquet.Etats.RestentLigne", { name: c.name, n: c.bearers })).join(", ") }))}</p>` : "";
     const answer = await DialogV2.confirm({
       classes: ["das-themed"],
       window: { title: loc("Paquet.Retirer") },
-      content: `<p>${escape(loc("Paquet.RetirerConfirmer", { title: rec.title }))}</p>${items}`,
+      content: `<p>${escape(loc("Paquet.RetirerConfirmer", { title: rec.title }))}</p>${items}${carried}`,
       yes: { callback: (ev, button) => ({ deleteItems: !!button.form?.elements.deleteItems?.checked }) }
     });
     if ( !answer ) return;
@@ -287,7 +310,7 @@ export class PacksManager extends ApplicationV2 {
 
   static #onExportForm() {
     this.exportDraft = { identifiers: Object.keys(readStore().entries), title: "", id: "", idTouched: false, version: "1.0.0",
-      authors: game.user.name, license: "MIT", includeItems: true };
+      authors: game.user.name, license: "MIT", includeItems: true, conditions: [] };
     this.view = "export";
     this.render();
   }
@@ -296,10 +319,10 @@ export class PacksManager extends ApplicationV2 {
     const d = this.exportDraft;
     const title = d.title.trim() || loc("Paquet.Export.TitreParDefaut");
     const result = await exportCreations({ identifiers: d.identifiers, title, id: d.id.trim() || suggestIdentifier(title), version: d.version.trim() || "1.0.0",
-      authors: d.authors.split(",").map(a => a.trim()).filter(Boolean), license: d.license.trim(), includeItems: d.includeItems });
+      authors: d.authors.split(",").map(a => a.trim()).filter(Boolean), license: d.license.trim(), includeItems: d.includeItems, conditions: d.conditions });
     const skipped = Object.keys(result.skipped);
     if ( skipped.length ) ui.notifications.warn(loc("Paquet.Export.Ecartees", { ids: skipped.join(", ") }));
-    if ( !Object.keys(result.pack.rules).length ) return ui.notifications.error(loc("Paquet.Export.Vide"));
+    if ( !Object.keys(result.pack.rules).length && !result.conditions.length ) return ui.notifications.error(loc("Paquet.Export.Vide"));
     download(result);
   }
 }
