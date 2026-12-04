@@ -422,3 +422,43 @@ mark.dhb-paint-unread { --dhb-g: var(--dhb-g-unread); text-decoration: underline
 .dhb-paste .dhb-tab-summary .dhb-sum-quote:hover { opacity: 1; text-decoration: underline dotted; }
 .dhb-paste ::highlight(dhb-focus) { background-color: var(--dnd5e-color-gold, #c9a54c); color: var(--color-text-dark-primary, #111); }
 .dhb-paste .dhb-blocked-reason[data-action] { cursor: var(--cursor-pointer, pointer); text-decoration: underline dotted; }
+
+/* "Left to handle by hand": the reminder attached to an item's usage card in chat (apps/reminder-card.mjs), and its switch in the
+   paste window and the creator. dnd5e's card look: its card background, gold rule and condensed font; light and dark follow the
+   system's variables. The hand colour is the "by hand" group's (warning). */
+.dhb-reminder { margin: 0.35rem 0 0; padding: 0.25rem 0.5rem 0.3rem; border: 1px solid var(--dnd5e-color-gold, #9f9275);
+  border-left: 4px solid var(--das-warn, var(--color-level-warning, #c98a00)); border-radius: 4px;
+  background: var(--dnd5e-background-card, transparent); font-family: var(--dnd5e-font-roboto, inherit); font-size: var(--font-size-12, 12px); }
+.dhb-reminder > summary { display: flex; align-items: center; gap: 0.35rem; cursor: var(--cursor-pointer, pointer); list-style: none;
+  font-family: var(--dnd5e-font-roboto-condensed, inherit); font-weight: bold; text-transform: uppercase; letter-spacing: 0.02em; }
+.dhb-reminder > summary::-webkit-details-marker { display: none; }
+.dhb-reminder > summary::after { content: "\f078"; font-family: var(--font-awesome, "Font Awesome 6 Pro"); font-weight: 900; margin-left: 0.25rem;
+  font-size: 0.8em; opacity: 0.7; transition: transform 0.15s; }
+.dhb-reminder:not([open]) > summary::after { transform: rotate(-90deg); }
+.dhb-reminder > summary i { color: var(--das-warn, var(--color-level-warning, #c98a00)); }
+.dhb-reminder-count { margin-left: auto; min-width: 1.3em; padding: 0 0.35em; border-radius: 999px; text-align: center; font-size: var(--font-size-11, 11px);
+  color: var(--color-light-1, #fff); background: var(--das-warn, var(--color-level-warning, #c98a00)); }
+.dhb-reminder ul { margin: 0.25rem 0 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 0.25rem; }
+.dhb-reminder li { line-height: 1.3; border-top: 1px dotted var(--dnd5e-color-gold, #9f9275); padding-top: 0.2rem; }
+.dhb-reminder li:first-child { border-top: none; padding-top: 0; }
+.dhb-reminder li strong { font-family: var(--dnd5e-font-roboto-condensed, inherit); }
+.dhb-reminder li strong[data-tooltip] { text-decoration: underline dotted; }
+.dhb-reminder li q { display: block; font-style: italic; opacity: 0.85; }
+.dhb-reminder-unread strong { color: var(--das-ko, var(--color-level-error, #c0392b)); }
+.dhb-reminder-option, .dhb-reminder-switch { display: flex; flex-direction: column; gap: 0.2rem; padding: 0.4rem 0.6rem; border-radius: 6px;
+  border: 1px solid var(--das-line, var(--color-border, #7a7971)); border-left: 4px solid var(--das-warn, var(--color-level-warning, #c98a00)); }
+.dhb-reminder-option label, .dhb-reminder-switch label { font-weight: bold; }
+.dhb-reminder-option label i { color: var(--das-warn, var(--color-level-warning, #c98a00)); }
+.dhb-reminder-switch .dhb-reminder { margin-top: 0.2rem; }
+
+/* Features kept for later (core/features.mjs): greyed entry points with a "Soon" badge. The settings card is DAS · Core's
+   (`das-settings__card` / `das-settings__tool`), found by the tool id this module gives it. */
+.dhb-soon-badge { display: inline-block; margin-left: 0.3rem; padding: 0 0.45em; border-radius: 999px; font-size: var(--font-size-11, 11px);
+  font-weight: bold; line-height: 1.5; text-transform: uppercase; letter-spacing: 0.03em; vertical-align: middle;
+  color: var(--dnd5e-color-black, #1b1d24); background: var(--dnd5e-color-gold, #c9a54c); }
+.dhb-soon { display: inline-flex; cursor: help; }
+.dhb-soon button[disabled] { opacity: 0.55; filter: grayscale(0.8); pointer-events: none; width: auto; }
+.dhb-soon button[disabled] .dhb-soon-badge { filter: none; }
+.dhb-soon-note { display: flex; align-items: center; gap: 0.4rem; margin: 0; padding: 0.4rem 0.6rem; border-radius: 6px;
+  border: 1px solid currentColor; }
+.das-settings__card[data-tool="dhb-creature-soon"], .das-settings__tool:has([data-tool="dhb-creature-soon"]) { opacity: 0.55; filter: grayscale(0.8); cursor: help; }

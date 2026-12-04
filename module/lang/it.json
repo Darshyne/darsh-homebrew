@@ -198,5 +198,14 @@
   "DHB.Supprimer.Objet": "Elimina anche l'oggetto dal compendio Homebrew",
   "DHB.Supprimer.Annuler": "Annulla",
   "DHB.Supprimer.Fait": "Creazione «{name}» eliminata; il suo oggetto resta nel compendio.",
-  "DHB.Supprimer.FaitObjet": "Creazione «{name}» e relativo oggetto eliminati."
+  "DHB.Supprimer.FaitObjet": "Creazione «{name}» e relativo oggetto eliminati.",
+  "DHB.Rappel.Titre": "Da gestire a mano",
+  "DHB.Rappel.Option": "Ricorda in chat ciò che resta da gestire a mano",
+  "DHB.Rappel.OptionAide": "Quando l'oggetto viene usato, la sua scheda in chat elenca le {n} regole che DAS non automatizza, con la loro frase. Si può disattivare più tardi nel creatore.",
+  "DHB.Rappel.CreateurAide": "Mostrato con la scheda dell'oggetto in chat a ogni uso ({n} regole), a chiunque veda la scheda. Disattivalo quando conosci l'oggetto.",
+  "DHB.Rappel.Decoche": "proposta, lasciata deselezionata",
+  "DHB.Bientot.Badge": "Presto",
+  "DHB.Bientot.Creatures": "La creazione di creature da un blocco statistiche arriverà presto. Per ora Homebrew si concentra sugli oggetti.",
+  "DHB.Bientot.Colle": "Questo testo sembra un blocco statistiche di una creatura. Le creature arriveranno presto: incolla il testo di un incantesimo, di un privilegio o di un oggetto magico.",
+  "DHB.Reglages.Creature.NomBientot": "Creare una creatura da un blocco statistiche (presto)"
 }

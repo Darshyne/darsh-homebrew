@@ -37,6 +37,8 @@ export async function itemData({ sourceUuid=null, nature="spell", name, img="", 
     delete data.ownership;
     delete data._stats;
     if ( data.flags ) { delete data.flags.babele; delete data.flags["dnd5e-combat"]; delete data.flags.core?.sourceId; }
+    // A model's "left to handle by hand" reminder speaks of the model's pasted text, not of this new creation.
+    delete data.flags?.[MODULE_ID]?.reminder;
   }
   else {
     const n = NATURES[nature] ?? NATURES.spell;

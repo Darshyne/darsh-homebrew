@@ -86,14 +86,16 @@ function statusName(status) {
  * @param {string} [args.identifier]  default: drawn from the name
  * @param {string} [args.img]
  * @param {boolean} [args.override]
+ * @param {{on: boolean, lines: object[]}|null} [args.reminder]  what is left to handle by hand (core/reminder.mjs), kept on the item
  * @returns {Promise<Item>}
  */
-export async function createFromText({ reading, fields, identifier=null, img="", override=false }) {
+export async function createFromText({ reading, fields, identifier=null, img="", override=false, reminder=null }) {
   // The body only: not the header, nor the metadata a page prints after it ("Classes: …", `body.end` of DAS · Core's reader).
   const body = String(reading?.text ?? "").slice(reading?.body?.start ?? 0, reading?.body?.end ?? undefined);
   const summon = await summonedCreature(fields);
   const data = itemDataFrom(summon ? { ...fields, summon: { ...fields.summon, uuid: summon } } : fields,
     { description: descriptionOf(body), randomId: () => foundry.utils.randomID(), statusName });
+  if ( reminder?.lines?.length ) foundry.utils.setProperty(data, "flags.darsh-homebrew.reminder", reminder);
   const type = data.type;
   const nature = PASTE_NATURE_KEYS.find(n => PASTE_NATURES[n].type === type) ?? "feat";
   const artwork = img || (Item.implementation.getDefaultArtwork?.({ type })?.img ?? "");

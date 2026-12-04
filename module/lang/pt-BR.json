@@ -198,5 +198,14 @@
   "DHB.Supprimer.Objet": "Excluir também o item do compêndio Homebrew",
   "DHB.Supprimer.Annuler": "Cancelar",
   "DHB.Supprimer.Fait": "Criação \"{name}\" excluída; seu item permanece no compêndio.",
-  "DHB.Supprimer.FaitObjet": "Criação \"{name}\" e seu item excluídos."
+  "DHB.Supprimer.FaitObjet": "Criação \"{name}\" e seu item excluídos.",
+  "DHB.Rappel.Titre": "A resolver à mão",
+  "DHB.Rappel.Option": "Lembrar no chat o que resta resolver à mão",
+  "DHB.Rappel.OptionAide": "Quando o item é usado, seu cartão no chat lista as {n} regra(s) que o DAS não automatiza, com sua frase. Pode ser desligado depois no criador.",
+  "DHB.Rappel.CreateurAide": "Mostrado com o cartão do item no chat a cada uso ({n} regra(s)), para todos que veem o cartão. Desligue quando conhecer o item.",
+  "DHB.Rappel.Decoche": "proposta, deixada desmarcada",
+  "DHB.Bientot.Badge": "Em breve",
+  "DHB.Bientot.Creatures": "A criação de criaturas a partir de um bloco de estatísticas chega em breve. Por enquanto, o Homebrew se concentra nos itens.",
+  "DHB.Bientot.Colle": "Este texto parece um bloco de estatísticas de criatura. As criaturas chegam em breve: cole o texto de uma magia, de uma característica ou de um item mágico.",
+  "DHB.Reglages.Creature.NomBientot": "Criar uma criatura a partir de um bloco de estatísticas (em breve)"
 }
