@@ -6,6 +6,7 @@
  * Chaque saisie porte des `data-*` qui disent où ranger sa valeur ; `readInput` les relit (creator.mjs).
  */
 import { loc, engineLoc, escape, option, labelOf } from "../shared.mjs";
+import * as engine from "../adapter/engine.mjs";
 import { fieldVisible, searchKey, searchWords, matchesSearch } from "../core/creations.mjs";
 
 const valueLabel = v => engineLoc(`Recette.Valeur.${v}`);
