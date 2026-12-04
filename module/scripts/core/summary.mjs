@@ -32,6 +32,10 @@ const ON_SHEET = {
   concentration: f => !!f.concentration,
   upcast: f => ["slot", "cantrip"].includes(f.scaling?.mode),
   cantripScaling: f => f.scaling?.mode === "cantrip",
+  // DAS · Core §620: who the spell picks and how far (range, target count); the attack's critical threshold and damage.
+  target: f => f.nature === "spell",
+  critThreshold: f => (f.activity?.kind === "attack") && !!f.activity?.critical?.threshold,
+  critExtra: f => (f.activity?.kind === "attack") && !!f.activity?.critical?.bonus,
   // A summoning spell's creature growth: the summon activity's bonuses, when the creature is kept.
   summonScaling: f => !!f.summon?.apply
 };
@@ -98,6 +102,8 @@ export function summaryOf(reading, draft, fields, { catalogue={} }={}) {
     out.unread.push({ fragment: u.fragment ?? String(u) });
     span(u, "unread");
   }
+  // DAS · Core §620: the whole scaling part is the item's scaling when the sheet holds it (its later sentences too).
+  if ( reading?.scaling && ["slot", "cantrip"].includes(f.scaling?.mode) ) span(reading.scaling, "sheet");
   // The header fields a spell or an item states are on the sheet too (level, school, range…): painted, not listed.
   for ( const h of Object.values(reading?.header ?? {}) ) span(h, "sheet");
   if ( reading?.name ) span(reading.name, "sheet");

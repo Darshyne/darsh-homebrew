@@ -44,3 +44,50 @@ describe("family 8: choice modes", () => {
     expect(summary.automated.filter(a => a.option).length).toBe(2);
   });
 });
+
+describe("DAS · Core §620: every clause in a group, bench pastes (invented texts)", async () => {
+  const { summaryOf } = await import("../module/scripts/core/summary.mjs");
+  const SELF = (name, radius, body) => [name, "Evocation cantrip", "Casting Time: Action", `Range: Self (${radius}-foot radius)`, "Components: V", "Duration: Instantaneous", body].join("\n");
+  const groups = ({ reading, fields, draft }) => summaryOf(reading, draft, fields, { catalogue });
+
+  it("a pull toward the caster: a 15-foot range (no area), the pull proposed, the close-range damage by hand", () => {
+    const b = built(SELF("Static Hook", 15, "A crackling hook lashes out at one creature of your choice that you can see within 15 feet of you. The target must succeed on a Strength saving throw or be pulled up to 10 feet in a straight line toward you and then take 1d8 thunder damage if it is within 5 feet of you."));
+    expect(b.fields.area).toBeNull();
+    expect(b.fields.range).toEqual({ units: "ft", value: 15 });
+    expect(b.item.system.range).toMatchObject({ value: "15", units: "ft" });
+    expect(b.draft.proposals.find(p => p.type === "forcedMove")?.values).toMatchObject({ mode: "pull", distance: 10 });
+    const s = groups(b);
+    expect(s.manual.map(m => m.kind)).toContain("conditionalDamage");
+    expect(s.sheet.map(m => m.kind)).toContain("target");
+    expect(s.unread).toEqual([]);
+  });
+
+  it("a ward of Resistance and Advantage on saves: no save activity, both built as one effect", () => {
+    const b = built(`${H("Thunder Ward", "Level 3 Abjuration")}\nFor the duration, you or one willing creature you can see within range has Resistance to Thunder damage, as well as Advantage on Strength, Dexterity, and Constitution saving throws.`);
+    expect(b.fields.activity.kind).toBe("none");
+    expect(b.fields.buffs.map(x => [x.what, x.apply])).toEqual([["resistance", true], ["saveMode", true]]);
+  });
+
+  it("a conjured orb: a melee spell attack with its critical threshold and critical damage, the rest by hand", () => {
+    const b = built(`${H("Shard Orb", "Level 9 Conjuration")}\nYou conjure a spinning orb of shards in an unoccupied space you can see within range. When you cast this spell, you can make up to two melee spell attacks with the orb against creatures within 5 feet of it. On a hit, the target takes 3d10 piercing damage. This attack scores a critical hit if the number on the d20 is 19 or higher. On a critical hit, the orb deals an extra 6d10 piercing damage (for a total of 9d10 piercing damage).\nAs a Bonus Action on your turn, you can move the orb up to 20 feet and make the attacks again.\nThe orb can pass through any barrier.`);
+    expect(b.fields.activity).toMatchObject({ kind: "attack", range: "melee", spell: true, critical: { threshold: 19, bonus: "6d10" } });
+    expect(b.fields.activity.damage).toEqual([{ formula: "3d10", type: "piercing" }]);
+    const a = activity(b.item);
+    expect(a.attack.critical.threshold).toBe(19);
+    expect(a.damage.critical.bonus).toBe("6d10");
+    expect(b.draft.proposals.some(p => p.type === "bonusDamage")).toBe(false);
+    const s = groups(b);
+    expect(s.sheet.map(m => m.kind)).toEqual(expect.arrayContaining(["attack", "critThreshold", "critExtra"]));
+    expect(s.manual.map(m => m.kind)).toEqual(expect.arrayContaining(["conjured", "movesConjured", "passesBarriers"]));
+    expect(s.unread).toEqual([]);
+  });
+
+  it("a weapon cantrip whose sparks leap: no area, the second creature by hand, the whole scaling paragraph on the sheet", () => {
+    const b = built(SELF("Spark Edge", 5, "You swing the weapon used in the spell's casting and make a melee attack with it against one creature within 5 feet of you. On a hit, the target suffers the attack's normal effects, and you can cause sparks to leap from the target to a different creature of your choice within 5 feet of it. The second creature takes lightning damage equal to your spellcasting ability modifier.\nThis spell's damage increases when you reach certain levels. At 5th level, the melee attack deals an extra 1d8 lightning damage to the target on a hit. Both damage rolls increase by 1d8 at 11th level and 17th level."));
+    expect(b.fields.area).toBeNull();
+    const s = groups(b);
+    expect(s.manual.filter(m => m.kind === "secondaryTarget").length).toBe(2);
+    expect(s.spans.some(sp => (sp.group === "sheet") && (sp.start === b.reading.scaling.start) && (sp.end === b.reading.scaling.end))).toBe(true);
+    expect(s.unread).toEqual([]);
+  });
+});

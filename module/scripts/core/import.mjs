@@ -161,6 +161,13 @@ export function fieldsFrom(reading, { nature=null }={}) {
   marks.activity = (first && (kind !== "none")) ? "read" : "default";
   if ( kind === "save" ) Object.assign(fields.activity, { ability: save.ability, dc: save.dc ?? null, onSave: statements.half ? "half" : "none" });
   if ( kind === "attack" ) Object.assign(fields.activity, { range: attack.range, spell: !!attack.spell || (chosen === "spell") });
+  // DAS · Core §620: the attack's critical threshold ("a critical hit on 18 or higher") and its critical damage ("On a critical hit,
+  // … an extra 8d12 force damage") are dnd5e's own (attack-data.mjs:28-40: `attack.critical.threshold`, `damage.critical.bonus`).
+  if ( kind === "attack" ) {
+    const threshold = (reading?.mechanics ?? []).find(m => m.kind === "critThreshold")?.values?.threshold ?? null;
+    const extra = (reading?.mechanics ?? []).find(m => m.kind === "critExtra")?.values ?? null;
+    if ( threshold || extra ) fields.activity.critical = { threshold: threshold ?? null, bonus: extra?.formula ?? "" };
+  }
   if ( kind === "heal" ) Object.assign(fields.activity, { healing: healing.formula, modifier: !!healing.modifier });
   if ( ["save", "attack"].includes(kind) ) {
     // Not the damage of a sentence the reader read as another rule ("if the target willingly moves …, it takes 1d8 thunder
@@ -172,6 +179,14 @@ export function fieldsFrom(reading, { nature=null }={}) {
     fields.activity.damage = (statements.damage ?? []).filter(d => !inRule(d)).slice(0, 3).map(d => ({ formula: d.formula, type: d.type }));
     if ( fields.activity.damage.length ) marks.damage = "read";
   }
+  // DAS · Core §620: "Self (15-foot radius)" with "one creature of your choice … within 15 feet of you": a range of 15 feet, not an
+  // area; the creatures the spell picks are dnd5e's target count.
+  const target = statements.target ?? null;
+  if ( target?.fromRange && (chosen === "spell") ) {
+    fields.range = { units: target.units ?? "ft", value: target.range };
+    marks.range = "read";
+  }
+  if ( target && (chosen === "spell") && (target.count > 1) ) fields.targetCount = target.count;
   const area = statements.areas?.[0] ?? null;
   fields.area = area ? { shape: area.shape, size: area.size, width: area.width ?? null, height: area.height ?? null } : null;
   // An area read as the nearest dnd5e shape ("up to 30 feet long, 10 feet wide and 10 feet tall" → a Line): guessed.
@@ -364,7 +379,7 @@ export function itemDataFrom(fields, { description="", randomId, statusName=s =>
   const area = fields.area;
   const template = area ? { type: area.shape, size: String(area.size ?? ""), width: area.width ? String(area.width) : "", height: area.height ? String(area.height) : "",
     units: "ft", count: "", contiguous: false } : null;
-  if ( isSpell ) system.target = { template: template ?? { type: "", units: "", count: "", contiguous: false }, affects: { type: "creature", count: template ? "" : "1", choice: false, special: "" } };
+  if ( isSpell ) system.target = { template: template ?? { type: "", units: "", count: "", contiguous: false }, affects: { type: "creature", count: template ? "" : String(fields.targetCount ?? 1), choice: false, special: "" } };
 
   // Slot scaling of what is not dice, written as dnd5e writes its own spells (formulas of `@item.level`; target-field.mjs:17-31,
   // duration-field.mjs:17-20 hold formulas): Magic Missile's three darts at level 1 are "2 + @item.level" targets.
@@ -391,8 +406,8 @@ export function itemDataFrom(fields, { description="", randomId, statusName=s =>
       activity.damage = { onSave: parts.length ? (a.onSave ?? "half") : "none", parts };
     }
     if ( a.kind === "attack" ) {
-      activity.attack = { ability: "", bonus: "", flat: false, critical: { threshold: null }, type: { value: a.range ?? "ranged", classification: a.spell ? "spell" : "weapon" } };
-      activity.damage = { critical: { bonus: "" }, includeBase: false, parts };
+      activity.attack = { ability: "", bonus: "", flat: false, critical: { threshold: a.critical?.threshold ?? null }, type: { value: a.range ?? "ranged", classification: a.spell ? "spell" : "weapon" } };
+      activity.damage = { critical: { bonus: a.critical?.bonus ?? "" }, includeBase: false, parts };
     }
     // True Strike's shape (dnd5e 6 source: packs/_source/spells24/cantrips/true-strike.yml; activity/enchant-data.mjs:22-36):
     // the caster's own weapon is enchanted by one effect of type "enchantment" that changes nothing by itself.
