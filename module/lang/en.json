@@ -776,5 +776,14 @@
   "DHB.Animation.Forme.shot": "Projectile, from the caster to the target",
   "DHB.Animation.Forme.onTarget": "On the target",
   "DHB.Animation.Forme.heal": "Healing, on the target",
-  "DHB.Animation.Forme.self": "On the caster"
+  "DHB.Animation.Forme.self": "On the caster",
+  "DHB.Rappel.Titre": "Left to handle by hand",
+  "DHB.Rappel.Option": "Remind in chat what is left to handle by hand",
+  "DHB.Rappel.OptionAide": "When the item is used, its chat card lists the {n} statement(s) DAS does not automate, with their sentence. You can turn this off later in the creator.",
+  "DHB.Rappel.CreateurAide": "Shown with the item's chat card each time it is used ({n} statement(s)), to everyone who sees the card. Turn it off once you know the item.",
+  "DHB.Rappel.Decoche": "proposed, left unticked",
+  "DHB.Bientot.Badge": "Soon",
+  "DHB.Bientot.Creatures": "Creating a creature from a stat block is coming soon. For now, Homebrew focuses on items.",
+  "DHB.Bientot.Colle": "This text looks like a creature stat block. Creatures are coming soon: paste the text of a spell, a feature or a magic item.",
+  "DHB.Reglages.Creature.NomBientot": "Create a creature from a stat block (soon)"
 }

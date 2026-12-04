@@ -10,7 +10,7 @@ import * as engine from "../adapter/engine.mjs";
 const ICONS = { automated: "fa-wand-magic-sparkles", sheet: "fa-file-lines", manual: "fa-hand", unread: "fa-circle-question" };
 
 /** DAS · Core's name for a mechanic, or its code when this DAS · Core has no label for it. */
-function mechanicLabel(kind) {
+export function mechanicLabel(kind) {
   const key = `DND5ECOMBAT.Lecture.Mecanique.${kind}`;
   return game.i18n.has(key) ? game.i18n.localize(key) : kind;
 }

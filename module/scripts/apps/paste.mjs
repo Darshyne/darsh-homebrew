@@ -25,6 +25,9 @@ import { lookUp, withVerdicts } from "../runtime/recognize.mjs";
 import { existingBlock, bindExisting, confirmDespiteExisting } from "./existing.mjs";
 import { proposeFor } from "../runtime/icons.mjs";
 import { iconRow, bindIconRow } from "./icon-row.mjs";
+import { creaturesSoon, soonBadge, warnCreaturesSoon } from "./soon.mjs";
+import { reminderFrom } from "../core/reminder.mjs";
+import { reminderForPasted } from "../runtime/reminder.mjs";
 
 const { ApplicationV2 } = foundry.applications.api;
 
@@ -65,7 +68,9 @@ export class PasteWindow extends ApplicationV2 {
   constructor(options={}) {
     super(options);
     this.paste = { step: "paste", text: "", language: "auto", nature: "auto", result: null, fields: null, identifier: "", identifierTouched: false, override: false,
-      img: "", imgTouched: false };
+      img: "", imgTouched: false,
+      // The GM's "remind in chat what is left to handle by hand" switch (core/reminder.mjs); `creatureSoon`: a stat block was pasted.
+      remind: true, creatureSoon: false };
   }
 
   static DEFAULT_OPTIONS = {
@@ -200,11 +205,13 @@ export class PasteWindow extends ApplicationV2 {
         <div class="dhb-paste-options">
           <label>${escape(loc("Coller.Champ.nature"))} <select data-state="nature">${option("auto", loc("Coller.Auto"), s.nature === "auto")}
             ${PASTE_NATURE_KEYS.map(n => option(n, loc(`Coller.Nature.${n}`), s.nature === n)).join("")}
-            ${statBlockSupported() ? option("creature", loc("Coller.Nature.creature"), s.nature === "creature") : ""}</select></label>
+            ${creaturesSoon() ? `<option value="creature" disabled title="${escape(loc("Bientot.Creatures"))}">${escape(`${loc("Coller.Nature.creature")} · ${loc("Bientot.Badge")}`)}</option>`
+              : (statBlockSupported() ? option("creature", loc("Coller.Nature.creature"), s.nature === "creature") : "")}</select></label>
           <label>${escape(loc("Coller.Langue"))} <select data-state="language">${option("auto", loc("Coller.Auto"), s.language === "auto")}
             ${["en", "fr"].map(l => option(l, loc(`Lecture.Langue.${l}`), s.language === l)).join("")}</select></label>
         </div>
         <p class="dhb-hint"><i class="fa-solid fa-lock"></i> ${escape(loc("Coller.Prive"))}</p>
+        ${s.creatureSoon ? `<p class="dhb-warn dhb-soon-note"><i class="fa-solid fa-dragon" inert></i> ${soonBadge()} ${escape(loc("Bientot.Colle"))}</p>` : ""}
       </div>
       <footer class="dhb-footer"><button type="button" data-action="read"><i class="fa-solid fa-book-open-reader"></i> ${escape(loc("Coller.Lire"))}</button></footer>`;
   }
@@ -312,6 +319,7 @@ export class PasteWindow extends ApplicationV2 {
         </div>
         <nav class="sheet-tabs tabs" aria-roledescription="${escape(game.i18n.localize("SHEETS.FormNavLabel"))}">${nav}</nav>
         ${section("summary", `${summaryBlock(summary, { head: false })}
+          ${this.#reminderOption(summary)}
           <p class="dhb-hint"><i class="fa-solid fa-hand-pointer" inert></i> ${escape(loc("Coller.CitationAide"))}</p>`)}
         ${section("text", `${readingFacts(draft, { markup: true })}
           ${readingWarnings(draft)}
@@ -326,6 +334,19 @@ export class PasteWindow extends ApplicationV2 {
       </footer>`;
   }
 
+  /**
+   * Under the summary, when something is left to the GM (by hand, not understood, a proposal left unticked): the switch of the
+   * reminder shown with the item's chat card. On by default; editable later in the creator.
+   */
+  #reminderOption(summary) {
+    const n = reminderFrom(summary).lines.length;
+    if ( !n ) return "";
+    return `<div class="dhb-reminder-option">
+        <label class="dhb-check"><input type="checkbox" data-state-remind ${this.paste.remind ? "checked" : ""}> <i class="fa-solid fa-hand" inert></i> ${escape(loc("Rappel.Option"))}</label>
+        <p class="dhb-hint">${escape(loc("Rappel.OptionAide", { n }))}</p>
+      </div>`;
+  }
+
   /* ------------------------------------------------------------------ */
   /*  Input                                                              */
   /* ------------------------------------------------------------------ */
@@ -335,6 +356,7 @@ export class PasteWindow extends ApplicationV2 {
     const s = this.paste;
     if ( el.dataset.state ) { s[el.dataset.state] = el.value; return; }
     if ( el.hasAttribute("data-state-img") ) { Object.assign(s, { img: el.value.trim(), imgTouched: true }); return this.render(); }
+    if ( el.hasAttribute("data-state-remind") ) { s.remind = el.checked; return; }
     // A proposal ticked or unticked in the summary: what will be automated when the item is created.
     if ( el.dataset.proposal !== undefined ) {
       const p = s.result?.draft?.proposals.find(x => x.id === Number(el.dataset.proposal));
@@ -359,8 +381,15 @@ export class PasteWindow extends ApplicationV2 {
   #reread({ nature=null }={}) {
     const s = this.paste;
     const chosen = nature ?? ((s.nature === "auto") ? null : s.nature);
+    s.creatureSoon = false;
     // A creature stat block (chosen, or recognized by DAS · Core): its own review, with the same text.
     if ( statBlockSupported() && ((chosen === "creature") || (!chosen && (readPasted(s.text, { language: (s.language === "auto") ? null : s.language })?.reading?.nature === "creature"))) ) {
+      // Creature creation is switched off for now (core/features.mjs): the window stays on the text and says so.
+      if ( creaturesSoon() ) {
+        Object.assign(s, { step: "paste", creatureSoon: true, nature: (s.nature === "creature") ? "auto" : s.nature });
+        warnCreaturesSoon();
+        return this.render();
+      }
       this.close();
       return game.modules.get(MODULE_ID)?.api?.creature?.({ text: s.text });
     }
@@ -400,7 +429,9 @@ export class PasteWindow extends ApplicationV2 {
     target.disabled = true;
     let item;
     try {
-      item = await createFromText({ reading: s.result.reading, fields: s.fields, identifier: s.identifier, override: s.override, img: s.img });
+      // What is left to handle by hand goes with the item, switched as the GM left it (kept off rather than dropped: the creator can turn it on).
+      const reminder = reminderForPasted(s.result, s.fields, { on: s.remind });
+      item = await createFromText({ reading: s.result.reading, fields: s.fields, identifier: s.identifier, override: s.override, img: s.img, reminder });
     } catch(err) {
       target.disabled = false;
       return ui.notifications.error(err.message);

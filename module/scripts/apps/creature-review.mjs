@@ -12,6 +12,7 @@ import { suggestIdentifier } from "../core/creations.mjs";
 import { statBlockSupported } from "../adapter/engine.mjs";
 import { readCreatureText, creatureProblems, createCreature, cardOf, listCreatures, ensureFeatureCreation, creatureText } from "../runtime/creatures.mjs";
 import { Creator } from "./creator.mjs";
+import { creaturesSoon, soonButton, warnCreaturesSoon } from "./soon.mjs";
 
 const { ApplicationV2 } = foundry.applications.api;
 
@@ -52,6 +53,8 @@ export class CreatureReview extends ApplicationV2 {
   static open({ text=null }={}) {
     if ( !game.user.isGM ) return ui.notifications.warn(loc("Refus.MJSeul"));
     if ( !statBlockSupported() ) return ui.notifications.warn(loc("Creature.MoteurAncien"));
+    // Creature creation is switched off for now (core/features.mjs): said, the review never opens.
+    if ( creaturesSoon() ) { warnCreaturesSoon(); return null; }
     let app = foundry.applications.instances.get(`${MODULE_ID}-creature`);
     if ( !app ) app = new CreatureReview({ text: text ?? "" });
     if ( text ) { app.creature.text = text; app.read(); }
@@ -121,7 +124,8 @@ export class CreatureReview extends ApplicationV2 {
       </div>
       <footer class="dhb-footer">
         <button type="button" data-action="sheet"><i class="fa-solid fa-id-card"></i> ${escape(loc("Creature.Gestion.Fiche"))}</button>
-        <button type="button" data-action="reread"><i class="fa-solid fa-book-open-reader"></i> ${escape(loc("Creature.Gestion.Relire"))}</button>
+        ${creaturesSoon() ? soonButton("fa-solid fa-book-open-reader", loc("Creature.Gestion.Relire"))
+          : `<button type="button" data-action="reread"><i class="fa-solid fa-book-open-reader"></i> ${escape(loc("Creature.Gestion.Relire"))}</button>`}
       </footer>`;
   }
 
@@ -351,6 +355,7 @@ export class CreatureReview extends ApplicationV2 {
 
   /** Reads the creature's stat block again (from its biography): creating it again replaces it. */
   static async #onReread() {
+    if ( creaturesSoon() ) return warnCreaturesSoon();
     const text = await creatureText(this.creature.managed);
     Object.assign(this.creature, { text, step: "paste" });
     if ( text.trim() ) return this.read();

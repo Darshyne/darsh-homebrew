@@ -776,5 +776,14 @@
   "DHB.Animation.Forme.shot": "Projectile, du lanceur vers la cible",
   "DHB.Animation.Forme.onTarget": "Sur la cible",
   "DHB.Animation.Forme.heal": "Soin, sur la cible",
-  "DHB.Animation.Forme.self": "Sur le lanceur"
+  "DHB.Animation.Forme.self": "Sur le lanceur",
+  "DHB.Rappel.Titre": "À gérer à la main",
+  "DHB.Rappel.Option": "Rappeler dans le chat ce qui reste à gérer à la main",
+  "DHB.Rappel.OptionAide": "Quand l'objet est utilisé, sa carte dans le chat liste les {n} règle(s) que DAS n'automatise pas, avec leur phrase. Ce rappel se coupe plus tard dans le créateur.",
+  "DHB.Rappel.CreateurAide": "Affiché avec la carte de l'objet dans le chat à chaque utilisation ({n} règle(s)), pour tous ceux qui voient la carte. À couper une fois l'objet connu.",
+  "DHB.Rappel.Decoche": "proposé, laissé décoché",
+  "DHB.Bientot.Badge": "Bientôt",
+  "DHB.Bientot.Creatures": "La création de créatures depuis un bloc de stats arrive bientôt. Pour l'instant, Homebrew se concentre sur les objets.",
+  "DHB.Bientot.Colle": "Ce texte ressemble à un bloc de stats de créature. Les créatures arrivent bientôt : collez le texte d'un sort, d'une aptitude ou d'un objet magique.",
+  "DHB.Reglages.Creature.NomBientot": "Créer une créature à partir d'un bloc de stats (bientôt)"
 }
