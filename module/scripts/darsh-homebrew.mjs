@@ -223,7 +223,7 @@ Hooks.once("ready", () => {
         return { uuid: item.uuid, identifier: item.system.identifier };
       },
       /** Opens the paste window on a text, at its review screen, and returns its text. */
-      collerFenetre: async ({ text, language="auto", nature="auto" }) => {
+      collerFenetre: async ({ text, language="auto", nature="auto", citation=false }) => {
         const app = await PasteWindow.open();
         Object.assign(app.paste, { text, language, nature });
         await app.render();
@@ -235,7 +235,19 @@ Hooks.once("ready", () => {
         const groups = ["automated", "sheet", "manual", "unread"];
         const lines = g => [...(app.element?.querySelectorAll(`.dhb-sum-${g} li`) ?? [])].map(li => li.innerText);
         const painted = g => app.element?.querySelectorAll(`.dhb-pasted .dhb-paint-${g}`).length ?? 0;
-        return { id: app.id, step: app.paste.step, texte: app.element?.innerText ?? null,
+        // `onglets`: the review tabs (label, badge, open or not); `citation`: a quoted sentence of the summary clicked, as the GM would —
+        // which tab opens and whether the sentence is highlighted in the text. `texte`: every tab's text, open or not.
+        const tabs = [...(app.element?.querySelectorAll("nav.tabs [data-tab]") ?? [])].map(a => ({ id: a.dataset.tab, label: a.querySelector("span")?.textContent ?? "",
+          badge: a.querySelector(".dhb-tab-badge")?.textContent ?? null, active: a.classList.contains("active") }));
+        let quoted = null;
+        const q = app.element?.querySelector(".dhb-tab-summary .dhb-sum-quote");
+        if ( citation && q ) {
+          const tab = app.tabGroups.review;
+          q.click();
+          quoted = { fragment: q.textContent, before: tab, after: app.tabGroups.review, highlighted: !!globalThis.CSS?.highlights?.get("dhb-focus")?.size,
+            shown: String(globalThis.CSS?.highlights?.get("dhb-focus")?.values().next().value ?? "") };
+        }
+        return { id: app.id, step: app.paste.step, texte: app.element?.textContent ?? null, onglets: tabs, citation: quoted,
           groupes: Object.fromEntries(groups.map(g => [g, lines(g)])), peint: Object.fromEntries(groups.map(g => [g, painted(g)])),
           bloque: app.element?.querySelector(".dhb-blocked-reason")?.innerText ?? null };
       },

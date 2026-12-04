@@ -64,11 +64,12 @@ function nativeLine(kind, v={}) {
 }
 
 /**
- * The four groups, with the count header on top.
+ * The four groups, with the count header on top (`head: false`: without it, when the window shows `countLine` elsewhere).
  * @param {ReturnType<import("../core/summary.mjs").summaryOf>} summary
+ * @param {{head?: boolean}} [options]
  * @returns {string} HTML
  */
-export function summaryBlock(summary) {
+export function summaryBlock(summary, { head=true }={}) {
   const c = summary.counts;
   const lines = {
     automated: summary.automated.map(a => `<li class="dhb-sum-line dhb-proposal-${a.state}">
@@ -90,15 +91,24 @@ export function summaryBlock(summary) {
       ${(g === "automated") && lines[g].length ? `<p class="dhb-hint">${escape(loc("Coller.CocherAide"))}</p>` : ""}
     </section>`).join("");
   return `<section class="dhb-summary">
-      <h4 class="dhb-sum-head">${escape(loc("Coller.Bilan", { automated: c.automated, sheet: c.sheet, manual: c.manual, unread: c.unread }))}</h4>
+      ${head ? countLine(summary) : ""}
       <div class="dhb-sum-groups">${groups}</div>
     </section>`;
 }
 
-/** The pasted text painted by group, with its legend. */
+/**
+ * The pasted text painted by group, with its legend. Line breaks stay characters (shown by `white-space: pre-wrap`), so the box's
+ * text is the reading's text, offset for offset: a quoted sentence can be found in it again.
+ */
 export function paintedBlock(reading, summary) {
   const pieces = paintedText(reading?.text ?? "", summary.spans);
   const text = pieces.map(p => p.group ? `<mark class="dhb-paint dhb-paint-${p.group}">${escape(p.text)}</mark>` : escape(p.text)).join("").replaceAll("\n", "<br>");
   const legend = SUMMARY_GROUPS.map(g => `<mark class="dhb-paint dhb-paint-${g}">${escape(loc(`Coller.Groupe.${g}`))}</mark>`).join(" ");
   return `<p class="dhb-hint dhb-legend">${legend} <span>${escape(loc("Coller.Legende"))}</span></p><div class="dhb-pasted">${text}</div>`;
+}
+
+/** The count line of a summary: "After reading: 4 automated, 3 on the item sheet, 3 to handle by hand, 0 not understood". */
+export function countLine(summary) {
+  const c = summary.counts;
+  return `<h4 class="dhb-sum-head">${escape(loc("Coller.Bilan", { automated: c.automated, sheet: c.sheet, manual: c.manual, unread: c.unread }))}</h4>`;
 }

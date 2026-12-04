@@ -1,9 +1,10 @@
 /**
  * The clear review screen of a pasted text — an INVENTED spell, "Bramble Ward", pasted as a web page prints it (a link-only line
  * under the title, a link in the Duration line, single line breaks, a trailing "Classes:" line with links):
- *  - the paste window opens on its four-group summary: automated (retaliation within 5 feet, disadvantage per creature type, creature
- *    types not affected), on the sheet (save, damage, concentration), by hand (self obscurement, light dimming, the resistance), and
- *    every group is painted in the pasted text; nothing blocks Create;
+ *  - the paste window opens on its Summary tab (tabs Summary, Text, Fields; the Summary badge counts what is left to the GM) with
+ *    the four groups: automated (retaliation within 5 feet, disadvantage per creature type, creature types not affected), on the sheet
+ *    (save, damage, concentration), by hand (self obscurement, light dimming, the resistance), and every group is painted in the
+ *    pasted text; clicking a quoted sentence opens the Text tab with that sentence highlighted; nothing blocks Create;
  *  - the item is created: its name is the title (no link left), its description stops before "Classes:";
  *  - its draft is saved, and the Wizard casts it: a mark is put on him, and the Zombie that hits him in melee takes 2d8 piercing.
  *
@@ -54,9 +55,19 @@ export default {
     ctx.expect(ret?.values?.formula === "2d8" && ret.values.damageType === "piercing", `retaliation ${JSON.stringify(ret?.values)}`);
 
     // --- The review screen -----------------------------------------------------------------------------------------------
-    const win = await hb("collerFenetre", { text: TEXT });
+    const win = await hb("collerFenetre", { text: TEXT, citation: true });
     const g = win.groupes ?? {};
     ctx.expect(win.step === "review", `the window is at its review screen (${win.step})`);
+    const tabs = win.onglets ?? [];
+    ctx.expect(tabs.map(t => t.id).join(",") === "summary,text,fields" && tabs.every(t => t.label), `review tabs: ${JSON.stringify(tabs)}`);
+    ctx.expect(tabs.find(t => t.active)?.id === "summary" || win.citation?.before === "summary", `the Summary tab opens first (${win.citation?.before})`);
+    const left = (g.manual ?? []).length + (g.unread ?? []).length;
+    ctx.expect(String(tabs.find(t => t.id === "summary")?.badge) === String(left), `Summary badge ${tabs.find(t => t.id === "summary")?.badge} = ${left} left to the GM`);
+    ctx.expect(!tabs.find(t => t.id === "fields")?.badge?.includes("!"), `no field blocks (Fields badge: ${tabs.find(t => t.id === "fields")?.badge ?? "none"})`);
+    const c = win.citation;
+    const words = s => String(s ?? "").replace(/\s+/g, " ").trim();
+    ctx.expect(c?.after === "text" && c.highlighted && words(c.shown) === words(c.fragment),
+      `a quoted sentence opens the Text tab, highlighted: ${JSON.stringify(c)}`);
     ctx.expect((g.automated ?? []).length >= 4 && (g.automated ?? []).some(l => /2d8/.test(l) && /within 5 feet/.test(l)),
       `automated group: ${JSON.stringify(g.automated)}`);
     ctx.expect((g.sheet ?? []).length >= 3, `on the sheet: ${JSON.stringify(g.sheet)}`);

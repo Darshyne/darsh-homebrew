@@ -1,7 +1,8 @@
 /**
  * Creation from a pasted text (Homebrew ++ lot 4), GM only: paste the text of a spell, a feature or a magic item you own, check
- * what was read on a review screen — the text marked on one side, the recognized fields on the other, warnings on top — then
- * create the item and open its draft in the creator.
+ * what was read on a review screen, then create the item and open its draft in the creator. The review screen keeps the "new /
+ * already exists" banner and the count line on top and the buttons below, and puts the rest in three tabs (Foundry's tab groups):
+ * Summary (the four groups, the default), Text (the pasted text painted by group), Fields (the recognized fields, editable).
  *
  * The text stays in the GM's world: it becomes the description of an item of the world compendium, and nothing else keeps it.
  * Nothing is sent anywhere: the reading is the engine's rule-based reader, in this browser.
@@ -17,7 +18,8 @@ import { identityProblems } from "../runtime/workshop.mjs";
 import { readPasted, createFromText, summaryOfPasted } from "../runtime/reader.mjs";
 import { readingFacts, readingWarnings } from "./reading-panel.mjs";
 import { blockersOf, choicesOf } from "../core/summary.mjs";
-import { summaryBlock, paintedBlock } from "./paste-summary.mjs";
+import { summaryBlock, paintedBlock, countLine } from "./paste-summary.mjs";
+import { WARNING_CODES } from "../core/draft.mjs";
 import { Creator } from "./creator.mjs";
 import { lookUp, withVerdicts } from "../runtime/recognize.mjs";
 import { existingBlock, bindExisting, confirmDespiteExisting } from "./existing.mjs";
@@ -41,6 +43,24 @@ function buffLabel({ what, values: v={} }) {
   return loc(`Coller.Effet.${key}`, data);
 }
 
+/** The name of the highlight that shows a quoted sentence in the pasted text (`::highlight(dhb-focus)` in the stylesheet). */
+const FOCUS = "dhb-focus";
+
+/** A DOM range over the characters `start`–`end` of an element's text (its text nodes, in order). */
+function rangeAt(root, start, end) {
+  const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+  const range = document.createRange();
+  let at = 0;
+  let begun = false;
+  for ( let node = walker.nextNode(); node; node = walker.nextNode() ) {
+    const length = node.nodeValue.length;
+    if ( !begun && (start < at + length) ) { range.setStart(node, start - at); begun = true; }
+    if ( begun && (end <= at + length) ) { range.setEnd(node, end - at); return range; }
+    at += length;
+  }
+  return null;
+}
+
 export class PasteWindow extends ApplicationV2 {
   constructor(options={}) {
     super(options);
@@ -52,8 +72,20 @@ export class PasteWindow extends ApplicationV2 {
     id: `${MODULE_ID}-paste`,
     classes: ["dhb-creator", "dhb-paste", "das-themed"],
     window: { icon: "fa-solid fa-paste", resizable: true, title: "DHB.Coller.Titre" },
-    position: { width: 920, height: 720 },
-    actions: { read: PasteWindow.#onRead, back: PasteWindow.#onBack, create: PasteWindow.#onCreate }
+    position: { width: 920, height: 760 },
+    actions: { read: PasteWindow.#onRead, back: PasteWindow.#onBack, create: PasteWindow.#onCreate, showFields: PasteWindow.#onShowFields }
+  };
+
+  /** The review screen's tabs (Foundry's tab groups: `tabGroups.review` is the open one, `changeTab` switches without a render). */
+  static TABS = {
+    review: {
+      initial: "summary",
+      tabs: [
+        { id: "summary", icon: "fa-solid fa-list-check", label: "DHB.Coller.Onglet.summary" },
+        { id: "text", icon: "fa-solid fa-align-left", label: "DHB.Coller.Onglet.text" },
+        { id: "fields", icon: "fa-solid fa-pen-to-square", label: "DHB.Coller.Onglet.fields" }
+      ]
+    }
   };
 
   /** Opens the window (one at a time). */
@@ -86,7 +118,12 @@ export class PasteWindow extends ApplicationV2 {
   }
 
   _replaceHTML(result, content) {
+    // A field changed re-renders the window: the open tab keeps its scroll, and a sentence shown in the text is no longer shown.
+    const scrolled = content.querySelector(".dhb-tab-body.active")?.scrollTop ?? 0;
+    globalThis.CSS?.highlights?.delete(FOCUS);
     content.replaceChildren(result);
+    const body = content.querySelector(".dhb-tab-body.active");
+    if ( body ) body.scrollTop = scrolled;
   }
 
   _onFirstRender() {
@@ -94,6 +131,37 @@ export class PasteWindow extends ApplicationV2 {
     // "This already exists": a match becomes the model of a creation in the creator.
     bindExisting(this.element, { onModel: doc => Creator.openFromItem(doc) });
     bindIconRow(this.element, { current: () => this.paste.img, onPick: path => { Object.assign(this.paste, { img: path, imgTouched: true }); this.render(); } });
+    // A sentence quoted in the summary: shown in the pasted text.
+    this.element.addEventListener("click", event => {
+      const q = event.target.closest?.(".dhb-tab-summary .dhb-sum-quote");
+      if ( q ) this.focusQuote(q.textContent);
+    });
+  }
+
+  _onClose(options) {
+    globalThis.CSS?.highlights?.delete(FOCUS);
+    return super._onClose(options);
+  }
+
+  /**
+   * Opens the Text tab on a sentence: the sentence is highlighted (CSS custom highlight, no re-render) and scrolled into view.
+   * Found again in the painted copy by its words, whatever the spaces between them.
+   * @param {string} fragment
+   * @returns {boolean} whether the sentence was found
+   */
+  focusQuote(fragment) {
+    this.changeTab("text", "review", { force: true });
+    globalThis.CSS?.highlights?.delete(FOCUS);
+    const box = this.element.querySelector(".dhb-pasted");
+    const words = String(fragment ?? "").trim().split(/\s+/).filter(Boolean);
+    if ( !box || !words.length ) return false;
+    const found = new RegExp(words.map(w => w.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")).join("\\s+")).exec(box.textContent);
+    if ( !found ) return false;
+    const range = rangeAt(box, found.index, found.index + found[0].length);
+    if ( !range ) return false;
+    if ( globalThis.Highlight && globalThis.CSS?.highlights ) CSS.highlights.set(FOCUS, new Highlight(range));
+    range.startContainer.parentElement?.scrollIntoView({ block: "center" });
+    return true;
   }
 
   /** What already exists under the name read (compendium indexes only), same item type; DAS · Core's verdict read after. */
@@ -144,6 +212,7 @@ export class PasteWindow extends ApplicationV2 {
   /** A field of the review screen: its label, its mark (read, guessed, default) and its control; marked when it blocks creating. */
   #field(key, control, { mark=null }={}) {
     const m = mark ?? this.paste.result.marks[key] ?? "default";
+    if ( m === "guess" ) this.guessed.push(key);
     const faulty = (this.blockers ?? []).some(b => b.field === key);
     return `<div class="dhb-field dhb-review-field${faulty ? " dhb-field-faulty" : ""}" data-review-field="${key}"><span class="dhb-label">${escape(loc(`Coller.Champ.${key}`))}
         <span class="dhb-mark dhb-mark-${m}">${escape(loc(`Coller.Marque.${m}`))}</span></span>${control}</div>`;
@@ -156,6 +225,7 @@ export class PasteWindow extends ApplicationV2 {
     // What blocks the Create button, worked out first: the faulty fields are marked as they are drawn.
     const problems = identityProblems({ name: f.name, identifier: s.identifier, override: s.override });
     this.blockers = blockersOf(problems, { pack: !!homebrewPack(), creature: reading.nature === "creature" });
+    this.guessed = [];
     const summary = summaryOfPasted(s.result, f);
     const input = (path, value, type="text", extra="") => `<input type="${type}" data-field="${path}" value="${escape(value ?? "")}" ${extra}>`;
     const check = (path, value) => `<input type="checkbox" data-field="${path}" ${value ? "checked" : ""}>`;
@@ -216,30 +286,42 @@ export class PasteWindow extends ApplicationV2 {
 
     const blocked = this.blockers.length > 0;
     const reasons = this.blockers.map(b => loc(b.key, b.data));
+    const faultyField = this.blockers.some(b => b.field);
     this.existing = this.#existing();
+    const warnings = draft.warnings.filter(w => WARNING_CODES.includes(w.code)).length;
+    const leftToGm = summary.counts.manual + summary.counts.unread;
+    // A small badge on a tab label: what is left to the GM, the warnings about the text, a field that blocks or was guessed.
+    const badges = {
+      summary: leftToGm ? { n: leftToGm, level: "warn", tip: loc("Coller.OngletAide.summary", { n: leftToGm }) } : null,
+      text: warnings ? { n: warnings, level: "warn", tip: loc("Coller.OngletAide.text", { n: warnings }) } : null,
+      fields: faultyField ? { n: "!", level: "error", tip: loc("Coller.OngletAide.blocked") }
+        : (this.guessed.length ? { n: this.guessed.length, level: "warn", tip: loc("Coller.OngletAide.guess", { n: this.guessed.length }) } : null)
+    };
+    const tabs = Object.values(this._prepareTabs("review"));
+    const nav = tabs.map(t => {
+      const b = badges[t.id];
+      return `<a data-action="tab" data-group="review" data-tab="${t.id}" class="${t.active ? "active" : ""}" ${b ? `data-tooltip="${escape(b.tip)}"` : ""}>
+        <i class="${t.icon}" inert></i> <span>${escape(game.i18n.localize(t.label))}</span>${b ? ` <span class="dhb-tab-badge dhb-tab-badge-${b.level}">${escape(b.n)}</span>` : ""}</a>`;
+    }).join("");
+    const section = (id, html) => `<section class="tab dhb-tab-body dhb-tab-${id}${tabs.find(t => t.id === id)?.active ? " active" : ""}" data-group="review" data-tab="${id}">${html}</section>`;
     return `<div class="dhb-step dhb-review">
-        ${this.#knownLine()}
-        ${existingBlock(this.existing)}
-        ${summaryBlock(summary)}
-        <div class="dhb-review-top">
-          ${readingFacts(draft, { markup: true })}
+        <div class="dhb-review-head">
+          ${this.#knownLine()}
+          ${existingBlock(this.existing)}
+          ${countLine(summary)}
+        </div>
+        <nav class="sheet-tabs tabs" aria-roledescription="${escape(game.i18n.localize("SHEETS.FormNavLabel"))}">${nav}</nav>
+        ${section("summary", `${summaryBlock(summary, { head: false })}
+          <p class="dhb-hint"><i class="fa-solid fa-hand-pointer" inert></i> ${escape(loc("Coller.CitationAide"))}</p>`)}
+        ${section("text", `${readingFacts(draft, { markup: true })}
           ${readingWarnings(draft)}
-          ${notes.map(code => `<p class="${["natureUnsure", "creature"].includes(code) ? "dhb-warn" : "dhb-hint"}"><i class="fa-solid fa-circle-info"></i> ${escape(loc(`Coller.Note.${code}`))}</p>`).join("")}
-        </div>
-        <div class="dhb-review-columns">
-          <section class="dhb-review-text">
-            <h4>${escape(loc("Coller.Texte"))}</h4>
-            ${paintedBlock(reading, summary)}
-          </section>
-          <section class="dhb-review-fields">
-            <h4>${escape(loc("Coller.Champs"))}</h4>
-            <div class="dhb-review-grid">${rows.join("")}</div>
-          </section>
-        </div>
+          ${paintedBlock(reading, summary)}`)}
+        ${section("fields", `${notes.map(code => `<p class="${["natureUnsure", "creature"].includes(code) ? "dhb-warn" : "dhb-hint"}"><i class="fa-solid fa-circle-info"></i> ${escape(loc(`Coller.Note.${code}`))}</p>`).join("")}
+          <div class="dhb-review-grid">${rows.join("")}</div>`)}
       </div>
       <footer class="dhb-footer">
         <button type="button" data-action="back"><i class="fa-solid fa-arrow-left"></i> ${escape(loc("Bouton.Precedent"))}</button>
-        ${blocked ? `<p class="dhb-error dhb-blocked-reason"><i class="fa-solid fa-ban" inert></i> ${escape(loc("Coller.Bloque", { reasons: reasons.join(" · ") }))}</p>` : ""}
+        ${blocked ? `<p class="dhb-error dhb-blocked-reason"${faultyField ? ` data-action="showFields" data-tooltip="${escape(loc("Coller.VoirChamp"))}"` : ""}><i class="fa-solid fa-ban" inert></i> ${escape(loc("Coller.Bloque", { reasons: reasons.join(" · ") }))}</p>` : ""}
         <button type="button" data-action="create" ${blocked ? `disabled title="${escape(reasons.join("\n"))}"` : ""}><i class="fa-solid fa-wand-magic-sparkles"></i> ${escape(loc("Coller.Creer"))}</button>
       </footer>`;
   }
@@ -285,6 +367,7 @@ export class PasteWindow extends ApplicationV2 {
     const result = readPasted(s.text, { language: (s.language === "auto") ? null : s.language, nature: chosen });
     if ( !result ) return ui.notifications.warn(loc("Lecture.MoteurAncien"));
     Object.assign(s, { result, fields: result.fields, step: "review", override: false });
+    this.tabGroups.review = "summary";
     if ( !s.identifierTouched ) s.identifier = suggestIdentifier(result.fields.name);
     this.render();
   }
@@ -294,6 +377,14 @@ export class PasteWindow extends ApplicationV2 {
     if ( area ) this.paste.text = area.value;
     if ( !this.paste.text.trim() ) return ui.notifications.warn(loc("Coller.Vide"));
     this.#reread();
+  }
+
+  /** The reason Create waits names a field: open the Fields tab on it. */
+  static #onShowFields() {
+    this.changeTab("fields", "review", { force: true });
+    const field = this.element.querySelector(".dhb-field-faulty");
+    field?.scrollIntoView({ block: "center" });
+    field?.querySelector("input, select")?.focus();
   }
 
   static #onBack() {

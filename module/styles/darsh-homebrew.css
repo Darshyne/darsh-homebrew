@@ -403,3 +403,22 @@ mark.dhb-paint-unread { --dhb-g: var(--dhb-g-unread); text-decoration: underline
 .dhb-review-grid .dhb-review-field input[type=text], .dhb-review-grid .dhb-review-field select { width: 100%; }
 .dhb-field-faulty { outline: 2px solid var(--das-ko, var(--color-level-error, #c0392b)); outline-offset: 2px; border-radius: 4px; }
 .dhb-footer .dhb-blocked-reason { margin: 0 auto 0 0.5rem; align-self: center; font-size: var(--font-size-12, 12px); }
+
+/* The review screen in tabs (Summary, Text, Fields): banner and count line on top, the buttons below, only the open tab scrolls.
+   The tab bar is dnd5e's (`sheet-tabs`, the gold underline of the open tab); the badges use the suite's colours. */
+.dhb-paste .dhb-review { overflow: hidden; padding-bottom: 0; gap: 0.4rem; }
+.dhb-review-head { display: flex; flex-direction: column; gap: 0.4rem; }
+.dhb-paste .dhb-review > nav.sheet-tabs { margin: 0.2rem 0 0; flex: 0 0 auto; }
+.dhb-paste .dhb-review > nav.sheet-tabs [data-tab] { display: flex; align-items: center; justify-content: center; gap: 0.35rem; padding-block: 0.15rem; }
+.dhb-paste .dhb-review > .dhb-tab-body { flex: 1 1 auto; flex-shrink: 1; min-height: 0; overflow-y: auto; padding: 0.25rem 0.1rem 0.6rem; }
+.dhb-paste .dhb-review > .dhb-tab-body.active { display: flex; flex-direction: column; gap: 0.45rem; }
+.dhb-paste .dhb-review > .dhb-tab-body > * { flex-shrink: 0; }
+.dhb-tab-badge { min-width: 1.3em; padding: 0 0.35em; border-radius: 999px; font-size: var(--font-size-11, 11px); line-height: 1.4; text-align: center;
+  color: var(--color-light-1, #fff); background: var(--das-warn, var(--color-level-warning, #c90)); }
+.dhb-tab-badge-error { background: var(--das-ko, var(--color-level-error, #c0392b)); }
+.dnd5e2.application .sheet-tabs [data-tab].active span.dhb-tab-badge { border-bottom: none; }
+.dhb-paste .dhb-tab-text .dhb-pasted { max-height: none; white-space: pre-wrap; }
+.dhb-paste .dhb-tab-summary .dhb-sum-quote { cursor: var(--cursor-pointer, pointer); }
+.dhb-paste .dhb-tab-summary .dhb-sum-quote:hover { opacity: 1; text-decoration: underline dotted; }
+.dhb-paste ::highlight(dhb-focus) { background-color: var(--dnd5e-color-gold, #c9a54c); color: var(--color-text-dark-primary, #111); }
+.dhb-paste .dhb-blocked-reason[data-action] { cursor: var(--cursor-pointer, pointer); text-decoration: underline dotted; }
