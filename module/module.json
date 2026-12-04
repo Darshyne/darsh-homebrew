@@ -1,8 +1,8 @@
 {
   "id": "darsh-homebrew",
   "title": "DAS · Homebrew",
-  "description": "Step-by-step creator of automated items for Darshyne's Automation Suite (DAS): spells, features, magic items and monster features, built from the dnd5e-combat engine's building blocks, without code.",
-  "version": "0.4.0",
+  "description": "<strong>Beta.</strong> Step-by-step creator of automated items for Darshyne's Automation Suite (DAS): spells, features, magic items, monster features and custom conditions, built from DAS · Core's building blocks, without code. It also reads a pasted text into a first draft to check.",
+  "version": "0.5.0",
   "authors": [
     {
       "name": "Darshyne"
@@ -31,7 +31,7 @@
         "id": "dnd5e-combat",
         "type": "module",
         "compatibility": {
-          "minimum": "0.201.0"
+          "minimum": "0.299.0"
         }
       }
     ]

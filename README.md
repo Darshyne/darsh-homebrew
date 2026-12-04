@@ -4,8 +4,11 @@
 
 **[Website](https://darshyne.github.io)** · **[Discord](https://discord.gg/PDSq8dYdTP)** (questions, bugs, ideas)
 
-> **Beta.** Darshyne's Automation Suite is still in beta: not every spell and feature is covered yet, and things may change
-> between versions. If something doesn't behave as it should, tell us on [Discord](https://discord.gg/PDSq8dYdTP) or
+> **Beta — 0.5.0.** This version is a beta of a much larger Homebrew: the text reader, its review window, the reminders in
+> chat and the condition creator are new. They were tested by automated scenarios, little by people: expect rough edges,
+> read every proposal before saving, and keep a backup of your world. Creating creatures from a stat block is not there yet
+> (marked **Soon**). It requires **DAS · Core 0.299.0** or later. Darshyne's Automation Suite as a whole is still in beta too.
+> If something doesn't behave as it should, tell us on [Discord](https://discord.gg/PDSq8dYdTP) or
 > [open an issue](https://github.com/Darshyne/darsh-homebrew/issues).
 
 Part of **Darshyne's Automation Suite (DAS)**, for **Foundry VTT V14** and **dnd5e 6.x**, for GMs who don't write code. It
@@ -43,7 +46,7 @@ actor) and use **Homebrew** in the window header, then **Edit the automation**.
   activities, effects and current automation — you only change what differs ("like Thunderwave, but cold").
 - **dnd5e does what dnd5e does**: activities (attack, save, damage, healing, summon…), range, area and effects are set
   on the item's own sheet.
-- **DAS · Core does the rest**: pick automations from a catalogue (31 today, with a search box) and fill in simple forms —
+- **DAS · Core does the rest**: pick automations from a catalogue (with a search box) and fill in simple forms —
   bonus damage, advantage or disadvantage, a condition on a hit or a failed save, push or pull, repeated save, damage at
   the start or end of a turn, an effect that ends on damage or breaks on an attack, lasting zone, aura, reaction,
   retaliation, teleport, summon, usage limits, a hit point cost on use, ignoring cover or resistance, lifesteal, curing
@@ -63,9 +66,16 @@ creator cannot write yet, what nothing in DAS does, and the sentences it did not
 save.
 
 **Create from a pasted text** (creator's first step, or the Workshop tab of the DAS settings) does the same for a text you
-paste — a spell, a feature or a magic item you own: a review screen shows what was read (level, school, range, save,
-damage, area, rarity, charges…), you correct it, and the item is created in the Homebrew compendium with its draft. The
-pasted text becomes the item's description and never leaves your world.
+paste — a spell, a feature or a magic item you own. A review window in three tabs shows the result: **Summary** (what DAS
+will automate, what is left to handle by hand, what was not understood), **Text** (your text, with what was read in it) and
+**Fields** (level, school, range, save, damage, area, rarity, charges… to correct). The item is then created in the Homebrew
+compendium with its draft. The pasted text becomes the item's description and never leaves your world.
+
+When DAS already has a rule for the identifier read from the text, the window offers two choices instead of refusing:
+**create the item and let DAS automate it** (recommended: the existing rule applies, nothing is added), or **replace DAS's
+rule with yours in this world**.
+
+A creature's stat block is recognised and declined for now: creating creatures is marked **Soon**.
 
 When the item is used, its chat card can list what is **left to handle by hand** (what DAS does not automate, with its
 sentence). Each item has its own switch (review screen, then the creator); the world option **Reminders in chat** (DAS
@@ -74,6 +84,15 @@ settings window, Workshop tab, on by default) turns every such list off at once,
 This is a **first draft, not a translator**: rules are read in English only (item data in English and French), a
 pasted text gives one activity, and a measure on 405 spells found about nine proposals right in ten when read word for word, about one
 in two when guessed. Always check before saving.
+
+## Custom conditions
+
+**Condition creator** (Workshop tab of the DAS settings, or the "Condition (custom)" choice of the creator) makes a condition of your
+own in four steps: a start (from scratch, or "like Restrained, but…"), its name and icon, whether it is a true condition or a simple marker, what it does (no movement, halved
+speed, Disadvantage on attacks or saves… — what dnd5e itself applies — and numeric changes through dnd5e's own effect
+sheet), then a summary. It then shows in the token HUD and in every list of conditions an automation offers, so an
+automation can inflict it or test it. The library lists your conditions, who carries them and which creations name them;
+deleting one that is still carried tells you so first.
 
 ## Requesting an automation
 
@@ -107,12 +126,13 @@ overlay.
 
 ```jsonc
 {
-  "format": "das-pack", "formatVersion": 2,
+  "format": "das-pack", "formatVersion": 3,
   "id": "my-pack", "title": "My pack", "version": "1.0.0", "authors": ["Me"], "license": "MIT",
   "contentVersion": 1,                                        // DAS · Core's content schema version (api.content.version)
-  "requires": { "dnd5e-combat": ">=0.298.0", "modules": [] }, // modules whose items the pack automates
+  "requires": { "dnd5e-combat": ">=0.299.0", "modules": [] }, // modules whose items the pack automates
   "sources": { "<16-character document id>": "my-strike" },   // items without a usable identifier
   "aliases": { "my-strike-imported": "my-strike" },           // other identifiers of the same item
+  "conditions": { "wolfMark": { /* a custom condition */ } }, // custom conditions the rules inflict or read (optional)
   "rules": { "my-strike": { /* an entry of DAS · Core's content schema */ } }
 }
 ```
@@ -123,7 +143,9 @@ overlay.
 - `sources` maps the id of an item (its compendium source, or the item itself) to the identifier its rule is filed under,
   for items whose identifier dnd5e derived from their (possibly translated) name.
 - `aliases` maps another identifier of the same spell or feature (as an importer or a third-party compendium named it) to
-  the one the rules are filed under. A format 1 pack is still read.
+  the one the rules are filed under.
+- `conditions` holds the custom conditions the pack's rules use; **Export my creations** adds the ones your creations
+  name. A pack may hold conditions only. Format 1 and format 2 packs are still read.
 
 ## Installation
 
@@ -141,7 +163,7 @@ Planned next: exporting a pack as a ready-to-publish module (`.zip`).
 
 ## Translations
 
-The module ships English, French, Brazilian Portuguese (pt-BR translation by Henrique, [@henriquebot](https://github.com/henriquebot)) and Italian; the automations' labels come from DAS · Core's own language files. To add a
+The module ships English and French in full; Brazilian Portuguese (pt-BR translation by Henrique, [@henriquebot](https://github.com/henriquebot)) and Italian cover the earlier windows, and what this beta adds shows in English there for now. The automations' labels come from DAS · Core's own language files. To add a
 language, copy `module/lang/en.json` to `module/lang/<code>.json`, translate the values, and add an entry to `languages` in
 `module/module.json`; missing keys fall back to English.
 
