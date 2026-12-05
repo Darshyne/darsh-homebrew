@@ -83,11 +83,16 @@ export default {
     if ( !ctx.expect(made.identifier === IDENTIFIER, `the invented spell is read under its identifier (${made.identifier})`) ) return;
 
     // --- 1. The card of the workshop tab ----------------------------------------------------------------------------------
+    const shown = await hb("sansDasCarte", {});
+    await capture(ctx, "carte-atelier", shown.rect);
     const card = await hb("sansDasCarte", { cliquer: true });
     ctx.log(`client language: ${card.language}`);
     ctx.expect(card.carte && /without DAS|sans DAS/i.test(card.texte ?? ""), `the workshop tab carries the card (${(card.texte ?? "").replace(/\s+/g, " ").slice(0, 120)})`);
     ctx.expect(card.fenetre === true, "the card opens the window");
-    await capture(ctx, "carte-atelier", card.rect);
+    // The settings window is closed: the screenshots of the next windows show nothing behind them.
+    await script(`
+      for ( const app of foundry.applications.instances.values() ) if ( app.element?.querySelector?.(".das-settings__cards") ) await app.close();
+      return true;`);
 
     // --- 2. The window: search, add ---------------------------------------------------------------------------------------
     const empty = await hb("sansDasFenetre", {});
@@ -105,21 +110,22 @@ export default {
     const engineView = await hb("moteur", { uuid: made.uuid });
     ctx.expect(engineView?.entry === null, "DAS · Core reads no rule for it");
     await capture(ctx, "fenetre-liste", added.rect);
+    await hb("sansDasFenetre", { fermer: true });
 
     // --- 3. The item's Homebrew window ------------------------------------------------------------------------------------
     const view = await hb("sansDasObjet", { uuid: made.uuid });
     ctx.expect(view.ouverte && /Without DAS|Sans DAS/.test(view.texte ?? ""), "the item's window says \"Without DAS\"");
-    ctx.expect(/Automate again with DAS|Automatiser de nouveau avec DAS/.test(view.bouton ?? ""), `its button puts it back (${view.bouton})`);
+    ctx.expect(/Automate again with DAS|Automatiser de nouveau avec DAS/i.test(view.bouton ?? ""), `its button puts it back (${view.bouton})`);
     await capture(ctx, "objet-sans-das", view.rect);
     const back = await hb("sansDasObjet", { uuid: made.uuid, basculer: true });
     ctx.expect(back.listed === false && back.verdict === false, "clicked: the item is off the list");
-    ctx.expect(/Stop automating this item|Ne plus automatiser cet objet/.test(back.apres ?? "") && !/Without DAS|Sans DAS/.test((back.texte ?? "").replace(back.apres ?? "", "")),
+    ctx.expect(/Stop automating this item|Ne plus automatiser cet objet/i.test(back.apres ?? "") && !/Without DAS|Sans DAS/.test((back.texte ?? "").replace(back.apres ?? "", "")),
       `the button now offers to stop (${back.apres})`);
     await capture(ctx, "objet-bouton", back.rect);
     const listWindow = await hb("sansDasFenetre", { chercher: "" });
     ctx.expect(!listWindow.lignes.includes(IDENTIFIER), "the list window follows (the row is gone)");
     const again = await hb("sansDasObjet", { uuid: made.uuid, basculer: true });
-    ctx.expect(again.listed === true && /Automate again with DAS|Automatiser de nouveau avec DAS/.test(again.apres ?? ""), "clicked again: listed again");
+    ctx.expect(again.listed === true && /Automate again with DAS|Automatiser de nouveau avec DAS/i.test(again.apres ?? ""), "clicked again: listed again");
 
     // --- 4. Taken off from the list window --------------------------------------------------------------------------------
     const removed = await hb("sansDasFenetre", { chercher: "", retirer: IDENTIFIER });

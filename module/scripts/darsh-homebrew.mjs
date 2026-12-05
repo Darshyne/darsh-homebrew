@@ -264,6 +264,8 @@ Hooks.once("ready", () => {
         await new Promise(resolve => setTimeout(resolve, 500));
         const card = document.querySelector('.das-settings__card[data-tool="withoutDas"]');
         const settings = card?.closest(".application") ?? null;
+        card?.scrollIntoView({ block: "center" });
+        await new Promise(resolve => setTimeout(resolve, 100));
         const state = { carte: !!card, texte: card?.innerText ?? null, rect: settings ? rectOf(settings) : null, language: game.i18n.lang };
         if ( cliquer ) {
           card?.click();
