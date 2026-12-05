@@ -3,7 +3,8 @@
  * statement DAS does not automate:
  *  - the paste window's Summary tab offers the switch "Remind in chat what is left to handle by hand", ticked by default;
  *  - the item created from the text carries the reminder (`flags.darsh-homebrew.reminder`: on, the statement and its sentence);
- *  - the Wizard casts it at the Zombie: the usage card in chat shows the reminder block (title, the line with its quoted sentence);
+ *  - the Wizard casts it at the Zombie: the usage card in chat carries the reminder block, folded (title, count; the line with its
+ *    quoted sentence inside);
  *  - the GM unticks the switch in the creator: the creation's record says off, and casting again (the copy already on the sheet)
  *    shows no reminder.
  *
@@ -72,6 +73,7 @@ export default {
       `the reminder is attached to the card: "${first.card.title}", open ${first.card.open}`);
     ctx.expect(first.card.lines.length === lines.length && first.card.lines.some(l => /Dim light/.test(l)), `its lines: ${JSON.stringify(first.card.lines)}`);
     ctx.expect(first.card.inLog, "and it shows in the chat log");
+    ctx.expect(first.card.open === false, `folded by default (open ${first.card.open}); opening it: scenario rappel-discret`);
     const shown = await hb("rappel", { uuid: created.uuid });
     ctx.expect(shown.audience === "everyone", `audience: ${shown.audience}`);
 

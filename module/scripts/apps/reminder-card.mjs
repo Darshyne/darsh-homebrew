@@ -1,7 +1,7 @@
 /**
  * The "left to handle by hand" reminder in chat (core/reminder.mjs, runtime/reminder.mjs): when an item created from a pasted text
  * is used, a block attached to its usage card lists what DAS does not automate — one line per statement, a short label and the
- * quoted sentence. Drawn on each client as the card is drawn (dnd5e's `dnd5e.renderChatMessage` hook): no extra message, nothing
+ * quoted sentence. Folded by default: one quiet line, opened by a click. Drawn on each client as the card is drawn (dnd5e's `dnd5e.renderChatMessage` hook): no extra message, nothing
  * written, and it follows whatever DAS · Core folds into the card.
  */
 import { loc, engineLoc, escape } from "../shared.mjs";
@@ -29,8 +29,23 @@ function isUsageCard(message) {
   return (message?.type === "usage") || (message?.flags?.dnd5e?.messageType === "usage");
 }
 
-/** The cards whose reminder this client folded: kept folded when the card is drawn again (DAS · Core updates its cards). */
-const folded = new Set();
+/**
+ * The cards whose reminder this client opened: the block is folded by default (one quiet line under the card), and a card drawn again
+ * (DAS · Core updates its cards) keeps the block open where the user had opened it. Per client, forgotten on reload.
+ */
+const opened = new Set();
+
+/** Is the reminder of this card open on this client? Folded unless the user opened it. */
+export function reminderOpen(id) {
+  return !!id && opened.has(id);
+}
+
+/** Remembers that this client opened (or folded back) the reminder of this card. */
+export function rememberReminder(id, open) {
+  if ( !id ) return;
+  if ( open ) opened.add(id);
+  else opened.delete(id);
+}
 
 /** One line of the list: its label, in the GM's language, and the quoted sentence. */
 function lineHtml(line) {
@@ -42,12 +57,13 @@ function lineHtml(line) {
 }
 
 /**
- * The block, as HTML: a one-line title (the count), then the list; open unless this client folded it.
+ * The block, as HTML: one thin line (hand, short title, the count, a chevron), then the list, shown once the line is clicked.
+ * Folded unless this client opened it.
  * @param {{lines: object[]}} reminder
- * @param {{id?: string, open?: boolean}} [options]   the message's id (remembers the fold); `open`: forced open or folded
+ * @param {{id?: string, open?: boolean}} [options]   the message's id (remembers the opening); `open`: forced open or folded
  */
 export function reminderHtml(reminder, { id=null, open=null }={}) {
-  open ??= !(id && folded.has(id));
+  open ??= reminderOpen(id);
   return `<details class="dhb-reminder"${open ? " open" : ""}${id ? ` data-dhb-reminder="${escape(id)}"` : ""}>
       <summary><i class="fa-solid fa-hand" inert></i> <span class="dhb-reminder-title">${escape(loc("Rappel.Titre"))}</span>
         <span class="dhb-reminder-count">${reminder.lines.length}</span></summary>
@@ -99,10 +115,7 @@ export function decorateUsageCard(message, html) {
     html.querySelector(".dhb-reminder")?.remove();
     const host = html.querySelector(".message-content") ?? html;
     host.insertAdjacentHTML("beforeend", reminderHtml(reminder, { id: message.id }));
-    host.querySelector(".dhb-reminder")?.addEventListener("toggle", event => {
-      if ( event.currentTarget.open ) folded.delete(message.id);
-      else folded.add(message.id);
-    });
+    host.querySelector(".dhb-reminder")?.addEventListener("toggle", event => rememberReminder(message.id, event.currentTarget.open));
   }
   catch ( err ) {
     console.error("darsh-homebrew | reminder on the chat card", err);

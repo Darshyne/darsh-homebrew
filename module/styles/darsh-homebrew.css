@@ -439,23 +439,23 @@ mark.dhb-paint-unread { --dhb-g: var(--dhb-g-unread); text-decoration: underline
 .dhb-paste .dhb-blocked-reason[data-action] { cursor: var(--cursor-pointer, pointer); text-decoration: underline dotted; }
 
 /* "Left to handle by hand": the reminder attached to an item's usage card in chat (apps/reminder-card.mjs), and its switch in the
-   paste window and the creator. dnd5e's card look: its card background, gold rule and condensed font; light and dark follow the
-   system's variables. The hand colour is the "by hand" group's (warning). */
-.dhb-reminder { margin: 0.35rem 0 0; padding: 0.25rem 0.5rem 0.3rem; border: 1px solid var(--dnd5e-color-gold, #9f9275);
-  border-left: 4px solid var(--das-warn, var(--color-level-warning, #c98a00)); border-radius: 4px;
-  background: var(--dnd5e-background-card, transparent); font-family: var(--dnd5e-font-roboto, inherit); font-size: var(--font-size-12, 12px); }
-.dhb-reminder > summary { display: flex; align-items: center; gap: 0.35rem; cursor: var(--cursor-pointer, pointer); list-style: none;
-  font-family: var(--dnd5e-font-roboto-condensed, inherit); font-weight: bold; text-transform: uppercase; letter-spacing: 0.02em; }
+   paste window and the creator. Quiet on purpose: folded, it is one thin dimmed line (no frame, no colour, no capitals) that adds
+   as little height as possible to the card; it comes to full strength under the pointer, at the keyboard and once open, where a
+   light rule is all that separates it. Colours come from the theme (secondary text, the text colour for the rule): light and dark. */
+.dhb-reminder { margin: 0.15rem 0 0; padding: 0; border: none; background: none; font-family: var(--dnd5e-font-roboto, inherit);
+  font-size: var(--font-size-11, 11px); line-height: 1.25; color: var(--color-text-secondary, inherit); opacity: 0.6; transition: opacity 0.15s; }
+.dhb-reminder:hover, .dhb-reminder:focus-within, .dhb-reminder[open] { opacity: 1; }
+.dhb-reminder > summary { display: flex; align-items: center; gap: 0.3rem; cursor: var(--cursor-pointer, pointer); list-style: none;
+  font-weight: normal; }
 .dhb-reminder > summary::-webkit-details-marker { display: none; }
-.dhb-reminder > summary::after { content: "\f078"; font-family: var(--font-awesome, "Font Awesome 6 Pro"); font-weight: 900; margin-left: 0.25rem;
-  font-size: 0.8em; opacity: 0.7; transition: transform 0.15s; }
+.dhb-reminder > summary::after { content: "\f078"; font-family: var(--font-awesome, "Font Awesome 6 Pro"); font-weight: 900; margin-left: auto;
+  font-size: 0.75em; opacity: 0.7; transition: transform 0.15s; }
 .dhb-reminder:not([open]) > summary::after { transform: rotate(-90deg); }
-.dhb-reminder > summary i { color: var(--das-warn, var(--color-level-warning, #c98a00)); }
-.dhb-reminder-count { margin-left: auto; min-width: 1.3em; padding: 0 0.35em; border-radius: 999px; text-align: center; font-size: var(--font-size-11, 11px);
-  color: var(--color-light-1, #fff); background: var(--das-warn, var(--color-level-warning, #c98a00)); }
-.dhb-reminder ul { margin: 0.25rem 0 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 0.25rem; }
-.dhb-reminder li { line-height: 1.3; border-top: 1px dotted var(--dnd5e-color-gold, #9f9275); padding-top: 0.2rem; }
-.dhb-reminder li:first-child { border-top: none; padding-top: 0; }
+.dhb-reminder > summary i { font-size: 0.9em; }
+.dhb-reminder-count::before { content: "· "; }
+.dhb-reminder ul { margin: 0.2rem 0 0; padding: 0.2rem 0 0; list-style: none; display: flex; flex-direction: column; gap: 0.2rem;
+  border-top: 1px solid color-mix(in srgb, currentColor 22%, transparent); }
+.dhb-reminder li { line-height: 1.3; }
 .dhb-reminder li strong { font-family: var(--dnd5e-font-roboto-condensed, inherit); }
 .dhb-reminder li strong[data-tooltip] { text-decoration: underline dotted; }
 .dhb-reminder li q { display: block; font-style: italic; opacity: 0.85; }
@@ -464,7 +464,7 @@ mark.dhb-paint-unread { --dhb-g: var(--dhb-g-unread); text-decoration: underline
   border: 1px solid var(--das-line, var(--color-border, #7a7971)); border-left: 4px solid var(--das-warn, var(--color-level-warning, #c98a00)); }
 .dhb-reminder-option label, .dhb-reminder-switch label { font-weight: bold; }
 .dhb-reminder-option label i { color: var(--das-warn, var(--color-level-warning, #c98a00)); }
-.dhb-reminder-switch .dhb-reminder { margin-top: 0.2rem; }
+.dhb-reminder-switch .dhb-reminder { margin-top: 0.2rem; opacity: 1; }
 
 /* Features kept for later (core/features.mjs): greyed entry points with a "Soon" badge. The settings card is DAS · Core's
    (`das-settings__card` / `das-settings__tool`), found by the tool id this module gives it. */

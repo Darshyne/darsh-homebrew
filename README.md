@@ -78,7 +78,7 @@ rule with yours in this world**.
 A creature's stat block is recognised and declined for now: creating creatures is marked **Soon**.
 
 When the item is used, its chat card can list what is **left to handle by hand** (what DAS does not automate, with its
-sentence). Each item has its own switch (review screen, then the creator); the world option **Reminders in chat** (DAS
+sentence): one discreet line under the card, folded, that a click opens. Each item has its own switch (review screen, then the creator); the world option **Reminders in chat** (DAS
 settings window, Workshop tab, on by default) turns every such list off at once, for everyone, without erasing them.
 
 This is a **first draft, not a translator**: rules are read in English only (item data in English and French), a

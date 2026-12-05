@@ -351,6 +351,51 @@ Hooks.once("ready", () => {
           title: block?.querySelector(".dhb-reminder-title")?.textContent ?? null,
           lines: [...(block?.querySelectorAll("li") ?? [])].map(li => li.textContent.replace(/\s+/g, " ").trim()) };
       },
+      /**
+       * The reminder block of a card as it stands in this client's chat log (GM or player): present, open or folded, what its look
+       * measures (opacity, frame, capitals, height added to the card). `show`: the chat tab in front and the card scrolled into view
+       * first (for a screenshot; `rect` is then the card's place on the page). `click`: the block's line is clicked first, as a user
+       * would, to open or fold it. `redraw`: the card is drawn again first, as when DAS · Core updates it.
+       */
+      rappelVue: async ({ messageId, show=false, click=false, redraw=false }={}) => {
+        const wait = ms => new Promise(resolve => setTimeout(resolve, ms));
+        const find = () => document.querySelector(`#chat [data-message-id="${messageId}"], .chat-log [data-message-id="${messageId}"]`);
+        if ( show ) {
+          // Toasts would cover the card on the screenshot.
+          try { ui.sidebar?.expand?.(); ui.sidebar?.changeTab?.("chat", "primary"); ui.notifications?.clear?.(); } catch ( err ) { console.warn(err); }
+          await wait(400);
+        }
+        if ( redraw ) {
+          const message = game.messages.get(messageId);
+          if ( message ) await ui.chat?.updateMessage?.(message);
+          await wait(300);
+        }
+        if ( click ) { find()?.querySelector(".dhb-reminder > summary")?.click(); await wait(300); }
+        if ( show ) {
+          // The sidebar may still be unfolding (collapsed, or on another tab, by whatever ran before): wait for the card to be laid out.
+          for ( let i = 0; (i < 30) && !(find()?.getBoundingClientRect().width > 0); i++ ) await wait(100);
+          find()?.scrollIntoView({ block: "end" });
+          await wait(400);
+        }
+        // Read last, after every wait: DAS · Core draws the card again as the action resolves, and the old element leaves the page.
+        const card = find();
+        const block = card?.querySelector(".dhb-reminder") ?? null;
+        if ( !block ) return { user: game.user.name, gm: game.user.isGM, card: !!card, present: false };
+        const style = getComputedStyle(block);
+        const line = getComputedStyle(block.querySelector("summary"));
+        const box = (show ? card : block).getBoundingClientRect();
+        return { user: game.user.name, gm: game.user.isGM, card: true, present: true, open: block.open,
+          title: block.querySelector(".dhb-reminder-title")?.textContent ?? null,
+          count: Number(block.querySelector(".dhb-reminder-count")?.textContent ?? NaN),
+          lines: [...block.querySelectorAll("li")].map(li => li.textContent.replace(/\s+/g, " ").trim()),
+          linesVisible: [...block.querySelectorAll("li")].some(li => li.checkVisibility()),
+          look: { opacity: Number(style.opacity), borderLeft: parseFloat(style.borderLeftWidth) || 0, borderTop: parseFloat(style.borderTopWidth) || 0,
+            background: style.backgroundImage === "none" && /rgba\(0, 0, 0, 0\)|transparent/.test(style.backgroundColor) ? "none" : "some",
+            capitals: line.textTransform === "uppercase",
+            chevron: (getComputedStyle(block.querySelector("summary"), "::after").content.codePointAt(1) ?? 0) === 0xf078, weight: Number(line.fontWeight) || line.fontWeight, fontSize: parseFloat(style.fontSize),
+            height: Math.round(block.getBoundingClientRect().height + parseFloat(style.marginTop) + parseFloat(style.marginBottom)) },
+          rect: { x: Math.round(box.x), y: Math.round(box.y), width: Math.round(box.width), height: Math.round(box.height) } };
+      },
       /** Ticks or unticks the reminder's switch in the creator, as the GM would (`on`), and returns what the creation now says. */
       rappelBasculer: async ({ identifier, on }) => {
         const app = await Creator.open(identifier);
