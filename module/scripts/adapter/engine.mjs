@@ -244,3 +244,41 @@ export function isReservedStatus(id) {
 export function statusEffectId(id) {
   return statuses()?.effectId(id) ?? null;
 }
+
+/* -------------------------------------------------------------------------------------------------------------------------- */
+/*  Items DAS leaves alone — DAS · Core's `api.vanilla` list                                                                  */
+/* -------------------------------------------------------------------------------------------------------------------------- */
+
+/** DAS · Core's "without DAS" API, or null. */
+export function vanilla() {
+  return game.modules.get(ENGINE_ID)?.api?.vanilla ?? null;
+}
+
+/** Does DAS · Core keep a world list of items it leaves alone (`api.vanilla.list`, `add`, `remove`)? */
+export function withoutDasSupported() {
+  const api = vanilla();
+  return (typeof api?.list === "function") && (typeof api?.add === "function") && (typeof api?.remove === "function");
+}
+
+/** The dnd5e identifiers on that list, sorted. */
+export function withoutDasList() {
+  return vanilla()?.list?.() ?? [];
+}
+
+/** Is this item (or this identifier) on the list? */
+export function isWithoutDas(subject) {
+  return !!vanilla()?.listed?.(subject);
+}
+
+/** Puts items (or identifiers) on the list: `{ list, added, refused }`, or null with an older DAS · Core. GM only. */
+export async function addWithoutDas(subjects, options) {
+  return (await vanilla()?.add?.(subjects, options)) ?? null;
+}
+
+/** Takes items (or identifiers) off the list: `{ list, removed }`, or null with an older DAS · Core. GM only. */
+export async function removeWithoutDas(subjects, options) {
+  return (await vanilla()?.remove?.(subjects, options)) ?? null;
+}
+
+/** The hook DAS · Core calls on every client when the list changes. */
+export const WITHOUT_DAS_HOOK = `${ENGINE_ID}.withoutDasList`;

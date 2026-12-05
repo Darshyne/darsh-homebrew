@@ -233,5 +233,8 @@
   "DHB.Bientot.Badge": "Em breve",
   "DHB.Bientot.Creatures": "A criação de criaturas a partir de um bloco de estatísticas chega em breve. Por enquanto, o Homebrew se concentra nos itens.",
   "DHB.Bientot.Colle": "Este texto parece um bloco de estatísticas de criatura. As criaturas chegam em breve: cole o texto de uma magia, de uma característica ou de um item mágico.",
-  "DHB.Reglages.Creature.NomBientot": "Criar uma criatura a partir de um bloco de estatísticas (em breve)"
+  "DHB.Reglages.Creature.NomBientot": "Criar uma criatura a partir de um bloco de estatísticas (em breve)",
+  "DHB.Reglages.SansDas.Nom": "Itens sem DAS",
+  "DHB.Reglages.SansDas.Aide": "Magias, características e itens que o DAS deve deixar de lado: o dnd5e cuida deles sozinho, para o Mestre e para os jogadores.",
+  "DHB.Reglages.SansDas.Bouton": "Gerenciar a lista"
 }

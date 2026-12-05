@@ -330,6 +330,7 @@ export class Creator extends ApplicationV2 {
       : `<p class="dhb-ok"><i class="fa-solid fa-check"></i> ${escape(loc(Object.keys(entry).length ? "Automatisation.Valide" : "Automatisation.Vide"))}</p>`;
     return `<h3>${escape(loc("Automatisation.Titre", { name: s.name }))}</h3>
       ${engine.contentApplies() ? "" : `<p class="dhb-warn">${escape(loc("Automatisation.NiveauInsuffisant"))}</p>`}
+      ${(item && engine.isWithoutDas(item)) ? `<p class="dhb-warn">${escape(loc("Automatisation.SansDas"))}</p>` : ""}
       ${item ? "" : `<p class="dhb-warn">${escape(loc("Natif.Introuvable"))}</p>`}
       ${base}
       ${this.#reminderSection(item)}

@@ -14,6 +14,8 @@ import { registerRegistry, listenForStatuses, refresh, currentTable, packProblem
 import { Creator } from "./apps/creator.mjs";
 import { PacksManager, warnPackProblems } from "./apps/packs.mjs";
 import { VerdictWindow } from "./apps/verdict.mjs";
+import { WithoutDasWindow } from "./apps/without-das.mjs";
+import * as withoutDas from "./runtime/without-das.mjs";
 import { REQUEST_ACTIONS } from "./apps/request.mjs";
 import { requestFor } from "./runtime/request.mjs";
 import { setSearch } from "./adapter/github.mjs";
@@ -54,6 +56,12 @@ Hooks.once("init", () => {
   recognize.registerRecognition();
 });
 
+/** Where a window sits on the page, for a screenshot of it alone (test API). */
+function rectOf(element) {
+  const r = element.getBoundingClientRect();
+  return { x: Math.round(r.x), y: Math.round(r.y), width: Math.round(r.width), height: Math.round(r.height) };
+}
+
 // La fenêtre de réglages DAS (moteur ≥ 0.241.0, `api.settings.registerWindow`) : un onglet d'outils pour le MJ — les packs
 // d'automatisation et le créateur. Avec un moteur plus ancien, le bouton du répertoire des items reste le seul accès.
 Hooks.once("setup", () => {
@@ -78,6 +86,9 @@ Hooks.once("setup", () => {
           button: "DHB.Reglages.Etat.Bouton", open: () => ConditionCreator.open() },
         { id: "paste", icon: "fa-solid fa-paste", name: "DHB.Reglages.Coller.Nom", hint: "DHB.Reglages.Coller.Aide",
           button: "DHB.Reglages.Coller.Bouton", open: () => PasteWindow.open() },
+        // The items DAS leaves alone (DAS · Core's list): the window itself says so when DAS · Core is too old to keep one.
+        { id: "withoutDas", icon: "fa-solid fa-ban", name: "DHB.Reglages.SansDas.Nom", hint: "DHB.Reglages.SansDas.Aide",
+          button: "DHB.Reglages.SansDas.Bouton", open: () => WithoutDasWindow.open() },
         // Creature creation switched off for now (core/features.mjs): the card stays, greyed with "Soon" (styles), and says so.
         !creaturesEnabled()
           ? { id: "dhb-creature-soon", icon: "fa-solid fa-dragon", name: "DHB.Reglages.Creature.NomBientot", hint: "DHB.Bientot.Creatures",
@@ -212,6 +223,70 @@ Hooks.once("ready", () => {
         return { id: app?.id ?? null, titre: app?.title ?? null, modifier: !!app?.element?.querySelector('[data-action="edit"]'),
           texte: app?.element?.innerText ?? null, contenu: app?.element?.textContent ?? null,
           assessed: app?.assessed ?? null, boutonsFiche: app?.element?.querySelectorAll("[data-action=\"sheet\"][data-item]").length ?? 0, fiche };
+      },
+      /** The items DAS leaves alone: whether DAS · Core keeps the list, the listed identifiers, the rows the window would show. */
+      sansDas: ({ chercher="" }={}) => {
+        const found = withoutDas.supported() ? withoutDas.search(chercher) : { total: 0, rows: [], candidates: [] };
+        return { supported: withoutDas.supported(), liste: engine.withoutDasList(), lignes: found.rows,
+          candidats: found.candidates.map(c => ({ uuid: c.uuid, name: c.name, identifier: c.identifier, packLabel: c.packLabel })) };
+      },
+      /**
+       * Opens the "Items without DAS" window, optionally types a search, then clicks "Stop automating" on a found item (`ajouter`:
+       * its uuid) or "Automate again" on a listed one (`retirer`: its identifier). Returns what the window shows.
+       */
+      sansDasFenetre: async ({ chercher=null, ajouter=null, retirer=null, fermer=false }={}) => {
+        const app = await WithoutDasWindow.open();
+        if ( !app?.element ) return { ouverte: false };
+        await new Promise(resolve => setTimeout(resolve, 100));
+        if ( chercher !== null ) app.setQuery(chercher);
+        const click = async selector => {
+          const button = app.element.querySelector(selector);
+          button?.click();
+          await new Promise(resolve => setTimeout(resolve, 600));
+          return !!button;
+        };
+        const clique = ajouter ? await click(`[data-action="add"][data-uuid="${ajouter}"]`)
+          : (retirer ? await click(`[data-action="remove"][data-identifier="${retirer}"]`) : null);
+        const state = { ouverte: true, id: app.id, titre: app.title, classes: [...app.element.classList], clique, rect: rectOf(app.element),
+          texte: app.element.innerText ?? app.element.textContent,
+          lignes: Array.from(app.element.querySelectorAll("[data-listed] [data-identifier]"), b => b.dataset.identifier),
+          candidats: Array.from(app.element.querySelectorAll("[data-candidates] [data-uuid][data-action='add']"), b => b.dataset.uuid),
+          liste: engine.withoutDasList() };
+        if ( fermer ) await app.close();
+        return state;
+      },
+      /**
+       * Opens the DAS settings window on the workshop tab and looks for the "Items without DAS" card; `cliquer`: clicks it and
+       * tells whether its window opened. `fermer`: closes the settings window afterwards.
+       */
+      sansDasCarte: async ({ cliquer=false, fermer=false }={}) => {
+        await engine.openSettings(MODULE_ID);
+        await new Promise(resolve => setTimeout(resolve, 500));
+        const card = document.querySelector('.das-settings__card[data-tool="withoutDas"]');
+        const settings = card?.closest(".application") ?? null;
+        const state = { carte: !!card, texte: card?.innerText ?? null, rect: settings ? rectOf(settings) : null, language: game.i18n.lang };
+        if ( cliquer ) {
+          card?.click();
+          await new Promise(resolve => setTimeout(resolve, 500));
+          state.fenetre = !!foundry.applications.instances.get(`${MODULE_ID}-without-das`)?.rendered;
+        }
+        if ( fermer && settings ) await foundry.applications.instances.get(settings.id)?.close();
+        return state;
+      },
+      /**
+       * Opens an item's Homebrew window (uuid) and, with `basculer`, clicks its "Stop automating this item" / "Automate again with
+       * DAS" button. Returns the button's label before the click, the window's text after it and whether the item is listed.
+       */
+      sansDasObjet: async ({ uuid, basculer=false }) => {
+        const item = await fromUuid(uuid);
+        const app = await VerdictWindow.open(item);
+        if ( !app?.element ) return { ouverte: false };
+        await new Promise(resolve => setTimeout(resolve, 150));
+        const button = () => app.element.querySelector('[data-action="withoutDas"]');
+        const avant = button()?.innerText?.trim() ?? null;
+        if ( basculer ) { button()?.click(); await new Promise(resolve => setTimeout(resolve, 900)); }
+        return { ouverte: true, bouton: avant, apres: button()?.innerText?.trim() ?? null, texte: app.element.innerText ?? null, rect: rectOf(app.element),
+          listed: withoutDas.isListed(item), verdict: engine.verdictOf(item)?.withoutDas ?? null };
       },
       /** The first actor of the world with an item of this verdict status (`engine`…): `{ uuid, name, item: { id, name, handled } }`, or null. */
       verdictCherche: ({ status="engine", type="npc" }={}) => {
@@ -503,7 +578,7 @@ Hooks.once("ready", () => {
         .map(a => ({ id: a.id, step: a.draft?.step, texte: a.element?.innerText })),
       fermer: () => Promise.all(Array.from(foundry.applications.instances.values()).filter(a => (a instanceof Creator) || (a instanceof PacksManager)
         || (a instanceof VerdictWindow) || (a instanceof PasteWindow) || (a instanceof LibraryWindow)
-        || (a instanceof CreatureReview) || (a instanceof ConditionCreator)).map(a => a.close())),
+        || (a instanceof CreatureReview) || (a instanceof ConditionCreator) || (a instanceof WithoutDasWindow)).map(a => a.close())),
       // --- The library -------------------------------------------------------------------------------------------------------------
       /** The library's rows as gathered now (serialisable), and how long gathering took (ms). `textes`: run the text check too. */
       bibliotheque: async ({ textes=false }={}) => {

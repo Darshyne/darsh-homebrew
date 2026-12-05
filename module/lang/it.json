@@ -233,5 +233,8 @@
   "DHB.Bientot.Badge": "Presto",
   "DHB.Bientot.Creatures": "La creazione di creature da un blocco statistiche arriverà presto. Per ora Homebrew si concentra sugli oggetti.",
   "DHB.Bientot.Colle": "Questo testo sembra un blocco statistiche di una creatura. Le creature arriveranno presto: incolla il testo di un incantesimo, di un privilegio o di un oggetto magico.",
-  "DHB.Reglages.Creature.NomBientot": "Creare una creatura da un blocco statistiche (presto)"
+  "DHB.Reglages.Creature.NomBientot": "Creare una creatura da un blocco statistiche (presto)",
+  "DHB.Reglages.SansDas.Nom": "Oggetti senza DAS",
+  "DHB.Reglages.SansDas.Aide": "Incantesimi, privilegi e oggetti che DAS deve lasciare stare: se ne occupa dnd5e da solo, per il GM e per i giocatori.",
+  "DHB.Reglages.SansDas.Bouton": "Gestisci l'elenco"
 }

@@ -17,7 +17,9 @@ export const STATUSES = Object.freeze(["rules", "engine", "data", "none"]);
  *  - `noText`: no description to read: DAS cannot tell;
  *  - `notRead`: no rule, and this DAS · Core cannot read texts;
  *  - `dnd5eEnough`: no rule needed — what the reader recognised is done by the item's dnd5e data;
- *  - `automated`: DAS · Core reads rules for the item, or handles it in its own code.
+ *  - `automated`: DAS · Core reads rules for the item, or handles it in its own code;
+ *  - `withoutDas`: the item is on the world's list of items DAS leaves alone (DAS · Core's `verdict.withoutDas`): dnd5e alone,
+ *    whatever rules exist — the GM's own choice, nothing left to do.
  * Like the verdict, none of these says "tested".
  */
 /**
@@ -29,7 +31,7 @@ export const STATUSES = Object.freeze(["rules", "engine", "data", "none"]);
  * @returns {boolean}
  */
 export function entryDone(verdict, { creation=false }={}) {
-  if ( creation || !verdict ) return false;
+  if ( creation || !verdict || verdict.withoutDas ) return false;
   return ((verdict.status === "rules") && (verdict.applies !== false)) || (verdict.status === "engine");
 }
 
@@ -44,7 +46,7 @@ export function actorEntryDone(items) {
   return !!counted.length && counted.every(i => entryDone(i.verdict, { creation: !!i.creation }));
 }
 
-export const ASSESSMENTS = Object.freeze(["toAutomate", "unrecognised", "notEnglish", "noText", "notRead", "dnd5eEnough", "automated"]);
+export const ASSESSMENTS = Object.freeze(["toAutomate", "unrecognised", "notEnglish", "noText", "notRead", "dnd5eEnough", "automated", "withoutDas"]);
 
 /** What is worth a line of its own under the status. */
 export const NOTE_CODES = Object.freeze(["NotApplied", "DataOnly", "NoIdentifier", "Redundant", "Unresolved"]);
@@ -73,7 +75,8 @@ export function originOf({ layer, source }, ownSource) {
  *   origins: Array<{kind: string, id: string|null, keys: Array<{key: string, redundant: boolean}>, unresolved: string[]}>,
  *   unresolved: Array<{kind: string, id: string|null, key: string, selector: string, reason: "none"|"several"}>,
  *   selectors: Array<{kind: string, id: string|null, key: string, selector: string, target: string}>, handled: string[],
- *   activities: Array<{type: string, count: number}>, effects: number}}
+ *   activities: Array<{type: string, count: number}>, effects: number, withoutDas: boolean}}
+ *   `withoutDas`: on the world's list of items DAS leaves alone — nothing of the rest is read in play.
  */
 export function describeVerdict(verdict, { ownSource }) {
   if ( !verdict ) return null;
@@ -92,7 +95,7 @@ export function describeVerdict(verdict, { ownSource }) {
   if ( origins.some(o => (o.kind !== "engine") && o.keys.some(k => k.redundant)) ) notes.push("Redundant");
   if ( unresolved.length ) notes.push("Unresolved");
   return {
-    status, identifier: verdict.identifier ?? null,
+    status, withoutDas: !!verdict.withoutDas, identifier: verdict.identifier ?? null,
     identifierFrom: IDENTIFIER_FROM.includes(verdict.identifierFrom) ? verdict.identifierFrom : null,
     alias: (verdict.identifierFrom === "alias") ? (verdict.alias ?? null) : null,
     notes, origins, unresolved, selectors,
@@ -110,6 +113,7 @@ export function describeVerdict(verdict, { ownSource }) {
  */
 export function assessItem(view, read) {
   if ( !view ) return null;
+  if ( view.withoutDas ) return { state: "withoutDas", missing: [], unread: 0 };
   if ( (view.status === "rules") || (view.status === "engine") ) return { state: "automated", missing: [], unread: 0 };
   const draft = read?.draft;
   if ( !draft ) return { state: "notRead", missing: [], unread: 0 };

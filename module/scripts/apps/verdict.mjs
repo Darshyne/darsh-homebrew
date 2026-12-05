@@ -4,7 +4,8 @@
  * here, only the display and the clicks.
  */
 import { MODULE_ID, loc, engineLoc, escape } from "../shared.mjs";
-import { verdictOf, verdictSupported, readerSupported, recipes } from "../adapter/engine.mjs";
+import { verdictOf, verdictSupported, readerSupported, recipes, WITHOUT_DAS_HOOK } from "../adapter/engine.mjs";
+import * as withoutDas from "../runtime/without-das.mjs";
 import { draftOfItem, creationIdOf, sourceTextChanged } from "../runtime/reader.mjs";
 import { draftPanel } from "./reading-panel.mjs";
 import { lookUp, withVerdicts } from "../runtime/recognize.mjs";
@@ -78,7 +79,7 @@ export class VerdictWindow extends ApplicationV2 {
     classes: ["dhb-creator", "dhb-verdict", "das-themed"],
     window: { icon: "fa-solid fa-flask", resizable: true, title: "DHB.Verdict.Titre" },
     position: { width: 560, height: 560 },
-    actions: { item: VerdictWindow.#onItem, back: VerdictWindow.#onBack, sheet: VerdictWindow.#onSheet, edit: VerdictWindow.#onEdit, read: VerdictWindow.#onRead, draft: VerdictWindow.#onDraft, ...REQUEST_ACTIONS }
+    actions: { item: VerdictWindow.#onItem, back: VerdictWindow.#onBack, sheet: VerdictWindow.#onSheet, edit: VerdictWindow.#onEdit, read: VerdictWindow.#onRead, draft: VerdictWindow.#onDraft, withoutDas: VerdictWindow.#onWithoutDas, ...REQUEST_ACTIONS }
   };
 
   /** Opens the verdict of an item or of an actor's items (one window per document). */
@@ -124,7 +125,8 @@ export class VerdictWindow extends ApplicationV2 {
   #readIfNeeded(item) {
     if ( this.readings.has(item.uuid) || !readerSupported() ) return;
     const view = describeVerdict(verdictOf(item), CONTEXT);
-    if ( !view || ["rules", "engine"].includes(view.status) ) return;
+    // An item DAS leaves alone has nothing left to do: its text is not read.
+    if ( !view || view.withoutDas || ["rules", "engine"].includes(view.status) ) return;
     const read = draftOfItem(item);
     if ( read ) this.readings.set(item.uuid, read);
   }
@@ -132,6 +134,26 @@ export class VerdictWindow extends ApplicationV2 {
   _onFirstRender() {
     // "This already exists" under the reading: a match becomes the model of a creation.
     bindExisting(this.element, { onModel: doc => Creator.openFromItem(doc) });
+    // The list of items DAS leaves alone changed (here, in its own window, on another GM's client): what is shown is read again.
+    this.withoutDasHook = Hooks.on(WITHOUT_DAS_HOOK, () => { this.assessed = null; if ( this.rendered ) this.render(); });
+  }
+
+  _onClose(options) {
+    super._onClose?.(options);
+    if ( this.withoutDasHook !== undefined ) Hooks.off(WITHOUT_DAS_HOOK, this.withoutDasHook);
+  }
+
+  /**
+   * The button that puts the item on the list of items DAS leaves alone, or takes it off. Not the same as editing its
+   * automation (which replaces DAS · Core's rule with the GM's own): here, no rule at all — dnd5e alone.
+   */
+  #withoutDasToggle(view) {
+    if ( !withoutDas.supported() || !view.identifier ) return "";
+    const listed = view.withoutDas;
+    return `<div class="dhb-without-das-toggle">
+        <button type="button" data-action="withoutDas" data-tooltip="${escape(loc(listed ? "Verdict.SansDas.RemettreAide" : "Verdict.SansDas.ArreterAide"))}">
+          <i class="fa-solid ${listed ? "fa-wand-magic-sparkles" : "fa-ban"}"></i> ${escape(loc(listed ? "Verdict.SansDas.Remettre" : "Verdict.SansDas.Arreter"))}</button>
+      </div>`;
   }
 
   /** The answer to "is there something left to do?": its label, what it means, and the mechanics not automated. */
@@ -163,7 +185,7 @@ export class VerdictWindow extends ApplicationV2 {
       by.length ? `<p>${escape(loc("Verdict.ApportePar", { list: by.join(", ") }))}</p>` : "",
       view.handled.length ? `<p>${escape(loc("Verdict.GereParCore"))}</p><ul class="dhb-reasons">${view.handled.map(code => `<li>${escape(handledLabel(code))}</li>`).join("")}</ul>` : ""
     ].join("");
-    const notApplied = view.notes.includes("NotApplied") ? `<p class="dhb-warn">${escape(loc("Verdict.Note.NotApplied"))}</p>` : "";
+    const notApplied = (view.notes.includes("NotApplied") && !view.withoutDas) ? `<p class="dhb-warn">${escape(loc("Verdict.Note.NotApplied"))}</p>` : "";
     // A creation of the workshop: editing its automation comes first. Any other item: one line says it is not homebrew.
     const creation = creationIdOf(item);
     const edit = creation ? `<button type="button" data-action="edit"><i class="fa-solid fa-flask"></i> ${escape(loc("Verdict.Modifier"))}</button>` : "";
@@ -173,9 +195,10 @@ export class VerdictWindow extends ApplicationV2 {
       ${notOwn}
       ${this.#status(assessment)}
       ${notApplied}
-      ${plain}
-      ${this.#readingView(item)}
-      ${requestBlock(this, item)}
+      ${view.withoutDas ? "" : plain}
+      ${this.#withoutDasToggle(view)}
+      ${view.withoutDas ? "" : this.#readingView(item)}
+      ${view.withoutDas ? "" : requestBlock(this, item)}
       ${this.#advanced(view)}`;
   }
 
@@ -273,6 +296,7 @@ export class VerdictWindow extends ApplicationV2 {
   /** The third column: who brings the rules, what DAS · Core handles, or what is not automated — short, the whole in a tooltip. */
   #detail(view, assessment) {
     let parts = [];
+    if ( assessment.state === "withoutDas" ) return { short: "", full: "" };
     if ( assessment.state === "toAutomate" ) parts = assessment.missing.map(mechanicLabel);
     else if ( view.origins.length ) parts = view.origins.map(originLabel);
     else if ( view.handled.length ) parts = view.handled.map(handledLabel);
@@ -329,6 +353,15 @@ export class VerdictWindow extends ApplicationV2 {
     if ( !item ) return;
     const creation = creationIdOf(item);
     return creation ? Creator.open(creation, { read: true }) : Creator.openFromItem(item, { read: true });
+  }
+
+  /** Puts the item shown on the list of items DAS leaves alone, or takes it off; the list's hook draws the window again. */
+  static async #onWithoutDas() {
+    const item = this.#item;
+    if ( !item ) return;
+    await withoutDas.toggle(item);
+    this.assessed = null;
+    if ( this.rendered ) this.render();
   }
 
   /** Opens the creator on the automation of the creation shown. */
