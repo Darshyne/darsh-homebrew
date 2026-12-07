@@ -78,7 +78,7 @@ export default {
       button.click(); await sleep(600);
       app.element.querySelector('[data-action="save"]')?.click(); await sleep(900);
       const out = { found: true, animation: app.draft.animation, saved: app.draft.saved, texte: app.element.innerText };
-      await app.close();
+      await app.close({ discard: true });
       return out;` }).then(r => r?.result).catch(e => ({ error: e.message }));
     if ( !picked?.found ) {
       // The panel lists its models only once its « same as » mode is open: chosen through the API, as the panel would write it.

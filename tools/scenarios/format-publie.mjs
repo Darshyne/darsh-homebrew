@@ -73,7 +73,7 @@ export default {
       const sleep = ms => new Promise(r => setTimeout(r, ms));
       const app = await game.modules.get("darsh-homebrew").api.open(args.id); await sleep(1200);
       const out = { open: !!app?.rendered, step: app?.draft?.step ?? null, recipes: (app?.draft?.recipes ?? []).map(r => r.type), texte: app?.element?.innerText ?? "" };
-      await app?.close();
+      await app?.close({ discard: true });
       return out;`, { id: ID }, 20000);
     ctx.expect(ui?.open && ui.recipes?.includes("bonusDamage"), `the creator opens on it with its recipe (step ${ui?.step}, ${JSON.stringify(ui?.recipes)})`);
     const raw = [...new Set(`${win.texte ?? ""} ${ui?.texte ?? ""}`.match(RAW_KEY) ?? [])];

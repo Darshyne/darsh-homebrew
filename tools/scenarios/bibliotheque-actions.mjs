@@ -61,7 +61,7 @@ export default {
     };
     const js = async (code, args={}) => (await ctx.call("run-script", { code: PAGE + code, args, waitMs: 20000 }))?.result;
     const cleanUp = async () => {
-      await js(`for ( const a of rendered() ) if ( /^darsh-homebrew|ItemSheet|DialogV2/.test(a.id + " " + a.constructor.name) && !a.id.startsWith("darsh-homebrew-library") ) await a.close(); return true;`).catch(() => {});
+      await js(`for ( const a of rendered() ) if ( /^darsh-homebrew|ItemSheet|DialogV2/.test(a.id + " " + a.constructor.name) && !a.id.startsWith("darsh-homebrew-library") ) await a.close({ discard: true }); return true;`).catch(() => {});
       await hb("fermer").catch(() => {});
       for ( const id of [BOLT, EMPTY, COPY] ) await hb("retirer", { identifier: id, deleteItem: true }).catch(() => {});
       await hb("creatureRetirer", { identifier: CREATURE, deleteActor: true }).catch(() => {});
@@ -163,7 +163,7 @@ export default {
         return { classes: Array.from(el?.classList ?? []).filter(x => /^theme-|^das-theme|dnd5e2/.test(x)), bg: body ? getComputedStyle(body).backgroundColor : null,
           color: body ? getComputedStyle(body).color : null, texte: el?.innerText ?? "" }; };
       const out = { library: of(lib()), creator: of(foundry.applications.instances.get("darsh-homebrew-creator-" + args.id)) };
-      for ( const a of rendered() ) if ( a.id.startsWith("darsh-homebrew-") ) await a.close();
+      for ( const a of rendered() ) if ( a.id.startsWith("darsh-homebrew-") ) await a.close({ discard: true });
       return out;`, { theme, id: BOLT });
     const light = await look("dnd5e-light");
     const dark = await look("dnd5e-dark");

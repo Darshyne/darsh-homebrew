@@ -106,7 +106,9 @@ export class Creator extends ApplicationV2 {
 
   static #blank() {
     return { step: "start", sourceUuid: null, sourceName: null, base: null, keepBase: true, nature: "spell", name: "", img: "",
-      identifier: "", identifierTouched: false, override: false, itemUuid: null, recipes: [], editing: false, saved: false,
+      identifier: "", identifierTouched: false, override: false, itemUuid: null, recipes: [], editing: false,
+      // `saved`: nothing in this window that closing it would lose (a blank creator has nothing yet); false asks before closing.
+      saved: true,
       // Lot 4 — `reading`: the draft read from the item's text in this window, `{ draft, status, source, applied }`.
       reading: null, readAfterCreate: false,
       // The image the model had (first proposal), and whether the GM chose an image (proposals then never replace it).
@@ -121,6 +123,34 @@ export class Creator extends ApplicationV2 {
     return { ...Creator.#blank(), step: "automation", editing: true, identifier, name: c.name, itemUuid: c.uuid,
       base: c.base, keepBase: c.keepBase, recipes: structuredClone(c.recipes), saved: true,
       from: c.from ?? null, animation: c.animation ? structuredClone(c.animation) : null };
+  }
+
+  /** Whether a "close without saving?" question is on screen: a second close waits for it instead of asking again. */
+  #asking = false;
+
+  /**
+   * Closing with unsaved changes asks first (user's decision, 2026-12-07). `discard: true` closes without asking (test tools,
+   * code that closes every window).
+   */
+  async close(options={}) {
+    if ( this.draft.saved || options.discard || !this.rendered ) return super.close(options);
+    if ( this.#asking ) return this;
+    this.#asking = true;
+    let leave = false;
+    try {
+      leave = await DialogV2.confirm({
+        classes: ["dnd5e2", "das-themed", "dhb-confirm"],
+        window: { title: loc("Fermer.Titre"), icon: "fa-solid fa-floppy-disk" },
+        content: `<p>${escape(this.draft.name ? loc("Fermer.Texte", { name: this.draft.name }) : loc("Fermer.TexteSansNom"))}</p>`,
+        yes: { label: loc("Fermer.Oui"), icon: "fa-solid fa-xmark" },
+        no: { label: loc("Fermer.Non"), icon: "fa-solid fa-arrow-left", default: true },
+        rejectClose: false
+      });
+    } finally {
+      this.#asking = false;
+    }
+    if ( !leave ) return this;
+    return super.close(options);
   }
 
   get title() {
@@ -492,6 +522,7 @@ export class Creator extends ApplicationV2 {
     if ( !item ) return;
     this.#useSource(item);
     this.draft.readAfterCreate = engine.readerSupported();
+    this.draft.saved = false;
     this.render();
   }
 
@@ -531,12 +562,13 @@ export class Creator extends ApplicationV2 {
 
   static #onClearSource() {
     Object.assign(this.draft, { sourceUuid: null, sourceName: null, base: null, name: "", img: "", identifier: "", sourceImg: null, imgTouched: false });
+    this.draft.saved = false;
     this.render();
   }
 
   static #onPickImage() {
     const FilePicker = foundry.applications.apps.FilePicker.implementation;
-    new FilePicker({ type: "image", current: this.draft.img, callback: path => { Object.assign(this.draft, { img: path, imgTouched: true }); this.render(); } }).render({ force: true });
+    new FilePicker({ type: "image", current: this.draft.img, callback: path => { Object.assign(this.draft, { img: path, imgTouched: true, saved: false }); this.render(); } }).render({ force: true });
   }
 
   static async #onRecreatePack() {
@@ -625,12 +657,14 @@ export class Creator extends ApplicationV2 {
     const facts = engine.recipes().facts;
     const fact = Object.keys(facts)[0];
     ((recipe.values ??= {})[target.dataset.field] ??= []).push({ fact, arg: defaultArg(facts[fact].arg) });
+    this.draft.saved = false;
     this.render();
   }
 
   static #onRemoveClause(event, target) {
     const recipe = this.draft.recipes[Number(target.dataset.recipe)];
     recipe?.values?.[target.dataset.field]?.splice(Number(target.dataset.clause), 1);
+    this.draft.saved = false;
     this.render();
   }
 

@@ -459,7 +459,7 @@ Hooks.once("ready", () => {
         const wrap = creator?.element?.querySelector(".dhb-soon");
         out.creator = { soon: !!wrap, disabled: !!wrap?.querySelector("button")?.disabled, tooltip: wrap?.dataset.tooltip ?? null,
           badge: wrap?.querySelector(".dhb-soon-badge")?.textContent ?? null, active: !!creator?.element?.querySelector("[data-action=\"pasteCreature\"]") };
-        await creator?.close();
+        await creator?.close({ discard: true });
         const paste = await PasteWindow.open();
         await paste.render();
         const opt = paste.element?.querySelector("select[data-state=\"nature\"] option[value=\"creature\"]");
@@ -625,7 +625,7 @@ Hooks.once("ready", () => {
         .map(a => ({ id: a.id, step: a.draft?.step, texte: a.element?.innerText })),
       fermer: () => Promise.all(Array.from(foundry.applications.instances.values()).filter(a => (a instanceof Creator) || (a instanceof PacksManager)
         || (a instanceof VerdictWindow) || (a instanceof PasteWindow) || (a instanceof LibraryWindow)
-        || (a instanceof CreatureReview) || (a instanceof ConditionCreator) || (a instanceof WithoutDasWindow)).map(a => a.close())),
+        || (a instanceof CreatureReview) || (a instanceof ConditionCreator) || (a instanceof WithoutDasWindow)).map(a => a.close({ discard: true }))),
       // --- The library -------------------------------------------------------------------------------------------------------------
       /** The library's rows as gathered now (serialisable), and how long gathering took (ms). `textes`: run the text check too. */
       bibliotheque: async ({ textes=false }={}) => {

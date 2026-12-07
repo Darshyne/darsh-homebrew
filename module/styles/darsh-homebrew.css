@@ -514,3 +514,8 @@ mark.dhb-paint-unread { --dhb-g: var(--dhb-g-unread); text-decoration: underline
 .dhb-without-das-toggle button { flex: 0 0 auto; width: auto; }
 .dhb-verdict-status.dhb-verdict-withoutDas { border-left-color: var(--das-accent, var(--dnd5e-color-gold, #9f9275)); }
 td.dhb-verdict-withoutDas, .dhb-verdict-count.dhb-verdict-withoutDas { opacity: 0.8; font-style: italic; }
+
+/* The creator's "close without saving?" question wears the dnd5e look (class `dnd5e2`), whose dialog rule hides the title:
+   shown again, since the question is the title. */
+dialog.dnd5e2.dialog.dhb-confirm > .window-header .window-title { visibility: visible; }
+.dhb-confirm .window-content p { margin: 0; color: var(--color-text-primary, inherit); font-family: var(--dnd5e-font-roboto, inherit); }
