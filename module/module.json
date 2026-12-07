@@ -2,7 +2,7 @@
   "id": "darsh-homebrew",
   "title": "DAS · Homebrew",
   "description": "<strong>Beta.</strong> Step-by-step creator of automated items for Darshyne's Automation Suite (DAS): spells, features, magic items, monster features and custom conditions, built from DAS · Core's building blocks, without code. It also reads a pasted text into a first draft to check.",
-  "version": "0.5.0",
+  "version": "0.6.0",
   "authors": [
     {
       "name": "Darshyne"
