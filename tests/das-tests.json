@@ -70,6 +70,9 @@
       "adapter": ["apps", "runtime"],
       "runtime": ["apps"]
     },
-    "pure": { "folders": ["core"] }
+    "pure": { "folders": ["core"] },
+    "forbid": [
+      { "name": "texte-inerte", "pattern": "createElement\\(\\s*[\"']div[\"']\\s*\\)|\\.innerHTML\\s*=(?!=)", "in": ["runtime/", "adapter/"], "why": "the text of HTML the module did not write is read by htmlLines (adapter/html.mjs, inert document), never through a div.innerHTML" }
+    ]
   }
 }

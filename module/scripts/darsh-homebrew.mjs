@@ -772,6 +772,22 @@ Hooks.once("ready", () => {
             activities: Array.from(i.system.activities ?? [], a => a.type), effects: i.effects.map(e => [...e.statuses]) })) };
       },
       creatures: () => creatures.listCreatures(),
+      /**
+       * The text "Read again" gives back from a creature's biography (`creatureText`). With `biography`: that HTML is written
+       * into the biography first. `probe`: what `globalThis.__dhbInertProbe` holds `waitMs` after the reading — an
+       * `<img onerror>` in the biography that sets it shows the HTML was put into the page instead of an inert document.
+       */
+      creatureTexte: async ({ identifier, biography=null, waitMs=500 }) => {
+        if ( biography !== null ) {
+          const actor = await fromUuid(readCreatures().entries[identifier]?.uuid ?? "");
+          if ( !actor ) throw new Error(`no creature "${identifier}"`);
+          await actor.update({ "system.details.biography.value": biography });
+        }
+        delete globalThis.__dhbInertProbe;
+        const text = await creatures.creatureText(identifier);
+        await new Promise(resolve => setTimeout(resolve, waitMs));
+        return { text, probe: globalThis.__dhbInertProbe ?? null };
+      },
       creatureRetirer: ({ identifier, deleteActor=false }) => creatures.removeCreature(identifier, { deleteActor }),
       creatureAutomatiser: ({ creature, feature, recipes=[] }) => creatures.saveFeatureAutomation(creature, feature, { recipes }),
       creaturePack: () => creaturesPack()?.collection ?? null,

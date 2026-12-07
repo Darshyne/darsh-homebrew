@@ -15,6 +15,7 @@ import { isIdentifier, withCreation } from "../core/creations.mjs";
 import { readStore, readCreatures, saveCreatures, saveStore } from "../adapter/store.mjs";
 import { creaturesPack, ensureCreaturesPack, createActor } from "../adapter/creatures-pack.mjs";
 import * as engine from "../adapter/engine.mjs";
+import { htmlLines } from "../adapter/html.mjs";
 import { preview } from "./workshop.mjs";
 
 /** A condition's name as dnd5e shows it, for the effect that applies it. */
@@ -287,8 +288,5 @@ export async function ensureFeatureCreation(creature, featureIdentifier) {
 export async function creatureText(identifier) {
   const record = readCreatures().entries[identifier];
   const actor = record?.uuid ? await fromUuid(record.uuid) : null;
-  const html = actor?.system?.details?.biography?.value ?? "";
-  const div = document.createElement("div");
-  div.innerHTML = html.replace(/<\/p>\s*<p>/g, "</p>\n<p>");
-  return div.textContent ?? "";
+  return htmlLines(actor?.system?.details?.biography?.value ?? "");
 }
