@@ -947,5 +947,10 @@
   "DHB.Verdict.SansDas.ArreterAide": "O DAS deixará este item de lado em todo este mundo: o dnd5e o tratará sozinho. Para aplicar uma regra sua, edite a automação do item.",
   "DHB.Verdict.SansDas.Remettre": "Voltar a automatizar com o DAS",
   "DHB.Verdict.SansDas.RemettreAide": "Remove este item da lista de itens sem DAS: suas regras voltam a se aplicar.",
-  "DHB.Automatisation.SansDas": "Este item está na lista de itens sem DAS: esta automação não será aplicada enquanto ele permanecer lá."
+  "DHB.Automatisation.SansDas": "Este item está na lista de itens sem DAS: esta automação não será aplicada enquanto ele permanecer lá.",
+  "DHB.Fermer.Titre": "Fechar sem salvar?",
+  "DHB.Fermer.Texte": "As alterações não salvas em \"{name}\" serão perdidas.",
+  "DHB.Fermer.TexteSansNom": "As alterações não salvas serão perdidas.",
+  "DHB.Fermer.Oui": "Fechar sem salvar",
+  "DHB.Fermer.Non": "Voltar ao criador"
 }
