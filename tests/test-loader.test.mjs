@@ -39,8 +39,8 @@ describe("api.mcp loaded on demand", () => {
     expect(Object.isFrozen(lazyTestApi)).toBe(true);
   });
 
-  it("the entry point gives api.mcp the stand-ins, and nothing imports testing.mjs statically", () => {
-    expect(read("darsh-homebrew.mjs")).toMatch(/\bmcp: lazyTestApi\b/);
+  it("the API (api.mjs) gives api.mcp the stand-ins, and nothing imports testing.mjs statically", () => {
+    expect(read("api.mjs")).toMatch(/\bmcp: lazyTestApi\b/);
     const staticImport = /(?:^|\n)\s*(?:import|export)\s[^;]*?from\s*["'][^"']*\/testing\.mjs["']/;
     const offenders = files(SCRIPTS).filter(f => staticImport.test(readFileSync(f, "utf8"))).map(f => relative(SCRIPTS, f).split("\\").join("/"));
     expect(offenders, "only test-loader.mjs reaches testing.mjs, with a dynamic import()").toEqual([]);
