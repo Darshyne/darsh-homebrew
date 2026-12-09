@@ -10,7 +10,7 @@ import { WARNING_CODES } from "../module/scripts/core/draft.mjs";
  * (DAS_CORE); every text here is INVENTED.
  */
 const core = file => import(pathToFileURL(resolve(CORE, "module/scripts/core", file)).href);
-const { readText } = await core("spell-text.mjs");
+const { readText } = await core("text/spell-text.mjs");
 
 const H = (name, level="Level 1 Evocation") => [name, level, "Casting Time: Action", "Range: 60 feet", "Components: V, S", "Duration: Instantaneous"].join("\n");
 let n = 0;

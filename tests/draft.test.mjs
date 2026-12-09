@@ -13,9 +13,9 @@ import { fieldsFrom, itemDataFrom, descriptionOf, markedText, parseDice, PASTE_N
  * folder's README). Every other text here is invented.
  */
 const core = file => import(pathToFileURL(resolve(CORE, "module/scripts/core", file)).href);
-const { readText } = await core("spell-text.mjs");
-const { RECIPES, buildEntry } = await core("recipes.mjs");
-const { validateEntry } = await core("content.mjs");
+const { readText } = await core("text/spell-text.mjs");
+const { RECIPES, buildEntry } = await core("content/recipes.mjs");
+const { validateEntry } = await core("content/content.mjs");
 const SRD = JSON.parse(readFileSync(resolve(CORE, "tests/fixtures/srd-spells.json"), "utf8"));
 const read = (id, extra={}) => readText({ html: SRD[id].html, activities: SRD[id].activities, effects: SRD[id].effects, ...extra });
 const draft = (id, extra) => draftFrom(read(id, extra), { catalogue: RECIPES });

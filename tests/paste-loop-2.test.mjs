@@ -10,8 +10,8 @@ import { draftFrom } from "../module/scripts/core/draft.mjs";
  * DAS · Core's (DAS_CORE); every text here is INVENTED.
  */
 const core = file => import(pathToFileURL(resolve(CORE, "module/scripts/core", file)).href);
-const { readText } = await core("spell-text.mjs");
-const { recipesFor, FIELD_KINDS } = await core("recipes.mjs");
+const { readText } = await core("text/spell-text.mjs");
+const { recipesFor, FIELD_KINDS } = await core("content/recipes.mjs");
 const catalogue = recipesFor(FIELD_KINDS);
 
 const H = (name, level="Level 1 Conjuration") => [name, level, "Casting Time: Action", "Range: 90 feet", "Components: V, S", "Duration: Concentration, up to 1 minute"].join("\n");

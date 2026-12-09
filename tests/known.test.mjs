@@ -53,7 +53,7 @@ describe("the name index also finds an item by its dnd5e identifier", () => {
 
 /**
  * What an existing rule needs from the item it automates. The rules are registered through DAS · Core's own `content.register`
- * (runtime/content.mjs `registerExternal`, validated like any module's table) under an INVENTED identifier, then read back from
+ * (runtime/content/content.mjs `registerExternal`, validated like any module's table) under an INVENTED identifier, then read back from
  * the merged content (`api.content.shipped`).
  */
 describe("what an existing rule works on, and what the created item lacks", () => {
@@ -63,7 +63,7 @@ describe("what an existing rule works on, and what the created item lacks", () =
   beforeAll(async () => {
     const url = p => pathToFileURL(resolve(CORE, p)).href;
     content = await import(url("module/scripts/content/index.mjs"));
-    runtime = await import(url("module/scripts/runtime/content.mjs"));
+    runtime = await import(url("module/scripts/runtime/content/content.mjs"));
   });
   afterAll(() => content?.unregisterTable(SOURCE));
 

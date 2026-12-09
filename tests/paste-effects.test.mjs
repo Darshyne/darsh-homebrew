@@ -11,8 +11,8 @@ import { summaryOf } from "../module/scripts/core/summary.mjs";
  * The reader is DAS · Core's (DAS_CORE); every text here is INVENTED, imitating a printed spell's wording.
  */
 const core = file => import(pathToFileURL(resolve(CORE, "module/scripts/core", file)).href);
-const { readText } = await core("spell-text.mjs");
-const { RECIPES } = await core("recipes.mjs");
+const { readText } = await core("text/spell-text.mjs");
+const { RECIPES } = await core("content/recipes.mjs");
 
 const spell = (body, { range="Self", duration="Concentration, up to 10 minutes" }={}) => ["Ember Mantle", "Level 3 Abjuration", "Casting Time: Action",
   `Range: ${range}`, "Components: V, S", `Duration: ${duration}`, body].join("\n");

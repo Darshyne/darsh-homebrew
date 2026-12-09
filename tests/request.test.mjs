@@ -8,8 +8,8 @@ import { resolve } from "node:path";
 import { CORE } from "./das-core.mjs";
 
 const core = file => import(pathToFileURL(resolve(CORE, "module/scripts/core", file)).href);
-const { readText } = await core("spell-text.mjs");
-const { RECIPES } = await core("recipes.mjs");
+const { readText } = await core("text/spell-text.mjs");
+const { RECIPES } = await core("content/recipes.mjs");
 
 const DESCRIPTION = "Zorblax quintessix shimmerglot wieldrunk humbleflap forgottix lullabork crimsoon moonvex";
 const item = {

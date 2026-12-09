@@ -7,8 +7,8 @@ import { CORE } from "./das-core.mjs";
 // Le catalogue du moteur : les tests de l'atelier suivent ses recettes réelles. DAS_CORE désigne un clone de `dnd5e-combat`
 // (la CI le récupère dans `core/`) ; sur un poste, le dépôt voisin (tests/das-core.mjs).
 const core = file => import(pathToFileURL(resolve(CORE, "module/scripts/core", file)).href);
-const { RECIPES, buildEntry } = await core("recipes.mjs");
-const { validateEntry } = await core("content.mjs");
+const { RECIPES, buildEntry } = await core("content/recipes.mjs");
+const { validateEntry } = await core("content/content.mjs");
 
 describe("rangement des créations", () => {
   it("un réglage vide ou étranger donne un rangement vide", () => {

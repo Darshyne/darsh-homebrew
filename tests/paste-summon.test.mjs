@@ -12,8 +12,8 @@ import { summaryOf } from "../module/scripts/core/summary.mjs";
  * INVENTED.
  */
 const core = file => import(pathToFileURL(resolve(CORE, "module/scripts/core", file)).href);
-const { readText } = await core("spell-text.mjs");
-const { RECIPES } = await core("recipes.mjs");
+const { readText } = await core("text/spell-text.mjs");
+const { RECIPES } = await core("content/recipes.mjs");
 
 const TEXT = ["Call Lantern Wisp", "Level 3 Conjuration", "Casting Time: Action", "Range: 60 feet", "Components: V, S", "Duration: Concentration, up to 1 hour", "",
   "You call a lantern wisp in an unoccupied space you can see within range. It uses the Lantern Wisp stat block. In combat, the wisp shares your Initiative count, but it takes its turn immediately after yours.",

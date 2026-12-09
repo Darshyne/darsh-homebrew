@@ -10,7 +10,7 @@ const here = import.meta.dirname;
 const candidates = [process.env.DAS_CORE, resolve(here, "../../Foundry dnd5e moteur de combat"), resolve(here, "../../dnd5e-combat"),
   resolve(here, "../core")].filter(Boolean);
 
-export const CORE = candidates.find(dir => existsSync(resolve(dir, "module/scripts/core/content.mjs")));
+export const CORE = candidates.find(dir => existsSync(resolve(dir, "module/scripts/core/content/content.mjs")));
 
 if ( !CORE ) {
   throw new Error("moteur introuvable : clonez Darshyne/dnd5e-combat à côté de ce dépôt, ou donnez son dossier dans DAS_CORE "

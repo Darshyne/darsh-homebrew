@@ -10,7 +10,7 @@ import { CORE } from "./das-core.mjs";
 
 // Le validateur du moteur (voir tests/creations.test.mjs). `validateSources` n'existe que depuis le §277 du moteur : à défaut, le
 // contrôle local de l'atelier.
-const { validateEntry, validateSources, validateAliases } = await import(pathToFileURL(resolve(CORE, "module/scripts/core/content.mjs")).href);
+const { validateEntry, validateSources, validateAliases } = await import(pathToFileURL(resolve(CORE, "module/scripts/core/content/content.mjs")).href);
 const facts = new Proxy({}, { has: () => true, get: () => true });
 // `validateAliases`: an engine with aliases only (Homebrew ++ lot 2); the engine's API also refuses an alias of an identifier it
 // ships content for — here "fire-bolt" plays that part.

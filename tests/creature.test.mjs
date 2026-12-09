@@ -19,9 +19,9 @@ const core = file => import(pathToFileURL(resolve(CORE, file)).href);
 const { readStatBlock } = hasReader ? await core("module/scripts/core/text/statblock.mjs") : {};
 const { readsText } = hasReader ? await core("module/scripts/core/text/npc-feature.mjs") : {};
 const { STATBLOCKS } = hasReader ? await core("tests/fixtures/srd-statblocks.mjs") : { STATBLOCKS: [] };
-const { readText } = await core("module/scripts/core/spell-text.mjs");
-const { RECIPES, buildEntry } = await core("module/scripts/core/recipes.mjs");
-const { validateEntry } = await core("module/scripts/core/content.mjs");
+const { readText } = await core("module/scripts/core/text/spell-text.mjs");
+const { RECIPES, buildEntry } = await core("module/scripts/core/content/recipes.mjs");
+const { validateEntry } = await core("module/scripts/core/content/content.mjs");
 
 let n = 0;
 const randomId = () => `id${String(++n).padStart(14, "0")}`;

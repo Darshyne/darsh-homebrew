@@ -7,8 +7,8 @@ import { defaultValues, parseFieldValue, searchKey, searchWords, matchesSearch, 
 
 // The engine's real catalogue (DAS_CORE, or the sibling repository: tests/das-core.mjs).
 const core = file => import(pathToFileURL(resolve(CORE, "module/scripts/core", file)).href);
-const { RECIPES, FACTS, FIELD_KINDS, RECIPES_VERSION, buildEntry } = await core("recipes.mjs");
-const { validateEntry } = await core("content.mjs");
+const { RECIPES, FACTS, FIELD_KINDS, RECIPES_VERSION, buildEntry } = await core("content/recipes.mjs");
+const { validateEntry } = await core("content/content.mjs");
 const form = readFileSync(new URL("../module/scripts/apps/automation-form.mjs", import.meta.url), "utf8");
 const drawn = Array.from(form.matchAll(/case "([A-Za-z]+)":/g), m => m[1]);
 

@@ -54,8 +54,8 @@ describe("reminderFrom", () => {
 
 describe("the reminder of a pasted text read by DAS · Core", async () => {
   const core = file => import(pathToFileURL(resolve(CORE, "module/scripts/core", file)).href);
-  const { readText } = await core("spell-text.mjs");
-  const { RECIPES } = await core("recipes.mjs");
+  const { readText } = await core("text/spell-text.mjs");
+  const { RECIPES } = await core("content/recipes.mjs");
   // The bench scenario's invented spell (tools/scenarios/rappel-manuel.mjs).
   const RIME = `Rime Whisper
 Level 1 Evocation

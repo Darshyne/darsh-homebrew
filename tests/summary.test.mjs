@@ -11,8 +11,8 @@ import { summaryOf, paintedText, blockersOf, choicesOf, proposalKey, SUMMARY_GRO
  * DAS · Core's (DAS_CORE); every text here is invented.
  */
 const core = file => import(pathToFileURL(resolve(CORE, "module/scripts/core", file)).href);
-const { readText } = await core("spell-text.mjs");
-const { RECIPES } = await core("recipes.mjs");
+const { readText } = await core("text/spell-text.mjs");
+const { RECIPES } = await core("content/recipes.mjs");
 
 const BRAMBLE = `Bramble Ward
 [Level 4 Abjuration](https://example.org/spells?level=4&school=abjuration)
