@@ -177,7 +177,7 @@ Planned next: exporting a pack as a ready-to-publish module (`.zip`).
 
 ## Translations
 
-The module ships full translations in English, French, and Simplified Chinese (cn). Brazilian Portuguese (pt-BR translation by Henrique, [@henriquebot](https://github.com/henriquebot)) and Italian cover the earlier windows, with English fallback for strings added in this beta. The automations' labels come from DAS · Core's own language files. To add a
+The module ships full translations in English, French and Brazilian Portuguese (pt-BR translation by Henrique, [@henriquebot](https://github.com/henriquebot)). Simplified Chinese (cn) misses a few of the newest strings, and Italian covers the earlier windows; both fall back to English for the rest. The automations' labels come from DAS · Core's own language files. To add a
 language, copy `module/lang/en.json` to `module/lang/<code>.json`, translate the values, and add an entry to `languages` in
 `module/module.json`; missing keys fall back to English.
 
