@@ -1,13 +1,13 @@
 /**
- * Une création de l'atelier jouée en combat, de bout en bout (SPEC §0, à vérifier en jeu) :
- *  - « Vague glaciale », variante de Vague tonnante (PHB) faite par `api.mcp.creer` : sa poussée (contenu `thunderwave` du moteur)
- *    est reprise en « base » sous le nouvel identifiant `vague-glaciale` ;
- *  - deux recettes ajoutées par `api.mcp.automatiser` : À terre sur un échec (`outcomeStatus`) et +1d6 froid sur ses propres
- *    dégâts (`bonusDamage`, « cet objet seulement ») ;
- *  - le Magicien la lance sur le Zombi ; sur un échec : poussé de 10 ft, À terre, dégâts de froid ajoutés.
- * La création et son item sont retirés à la fin.
+ * A workshop creation played in combat, end to end (SPEC §0, to be checked in game):
+ *  - « Vague glaciale », a variant of Thunderwave (PHB) made through `api.mcp.creer`: its push (the engine's `thunderwave` content)
+ *    is taken over as the "base" under the new identifier `vague-glaciale`;
+ *  - two recipes added through `api.mcp.automatiser`: Prone on a failure (`outcomeStatus`) and +1d6 cold on its own
+ *    damage (`bonusDamage`, "this object only");
+ *  - the Wizard casts it at the Zombie; on a failure: pushed 10 ft, Prone, cold damage added.
+ * The creation and its item are removed at the end.
  *
- * Se lance avec le lanceur du moteur : `node tools/scenario.mjs "../Foundry dnd5e homebrew/tools/scenarios"` (depuis le dépôt du moteur).
+ * Run with the engine's runner: `node tools/scenario.mjs "../Foundry dnd5e homebrew/tools/scenarios"` (from the engine's repository).
  */
 const ID = "vague-glaciale";
 const THUNDERWAVE = "Compendium.dnd-players-handbook.spells.phbsplThunderwav";
@@ -22,7 +22,7 @@ export default {
       return r.result;
     };
 
-    // --- La création -------------------------------------------------------------------------------------------------
+    // --- The creation ------------------------------------------------------------------------------------------------
     await hb("retirer", { identifier: ID, deleteItem: true });
     const uuid = await hb("creer", { sourceUuid: THUNDERWAVE, name: "Vague glaciale", identifier: ID });
     ctx.restore(() => hb("retirer", { identifier: ID, deleteItem: true }));
@@ -64,7 +64,7 @@ export default {
       const target = r.targets.find(t => t.name === "Zombi");
       if ( !target?.save ) { ctx.expect(false, `le Zombi n'est pas une cible de la zone (${r.targets.map(t => t.name).join(", ")})`); return; }
       if ( target.save.success ) continue;
-      await new Promise(res => setTimeout(res, 1500));   // déplacement et état suivent l'application
+      await new Promise(res => setTimeout(res, 1500));   // movement and condition follow the application
       failed = { r, target, since };
     }
     if ( !failed ) { ctx.expect(false, "aucun échec de sauvegarde en 20 essais"); return; }

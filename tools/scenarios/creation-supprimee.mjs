@@ -1,14 +1,14 @@
 /**
- * Une création supprimée libère son nom (issue #4) :
- *  - l'item d'une création supprimé du compendium Homebrew → la création est retirée, le moteur ne l'a plus, le nom est libre ;
- *  - une copie posée sur une fiche, supprimée, ne retire rien (comparaison par uuid exact) ;
- *  - une création orpheline (item disparu) est retirée par le nettoyage du chargement, et l'étape Identité propose de la remplacer
- *    au lieu de refuser son nom ; une création dont le compendium manque est gardée ;
- *  - « Supprimer cette création » avec l'option « supprimer aussi l'objet » (`retirer`, `deleteItem`).
- * Aucun combat : tout se lit dans le rangement de l'atelier et dans ce que le moteur a reçu.
+ * A deleted creation frees its name (issue #4):
+ *  - a creation's item deleted from the Homebrew compendium → the creation is removed, the engine no longer has it, the name is free;
+ *  - a copy placed on a sheet, deleted, removes nothing (comparison by exact uuid);
+ *  - an orphan creation (item gone) is removed by the load-time cleanup, and the Identity step offers to replace it
+ *    instead of refusing its name; a creation whose compendium is missing is kept;
+ *  - « Supprimer cette création » with the « supprimer aussi l'objet » option (`retirer`, `deleteItem`).
+ * No combat: everything is read in the workshop's store and in what the engine received.
  *
- * Se lance avec le lanceur du moteur : `node tools/scenario.mjs "../homebrew-issue-4/tools/scenarios"` (depuis le dépôt du moteur),
- * ou le dossier `tools/scenarios` du dépôt de l'atelier.
+ * Run with the engine's runner: `node tools/scenario.mjs "../homebrew-issue-4/tools/scenarios"` (from the engine's repository),
+ * or the `tools/scenarios` folder of the workshop's repository.
  */
 const A = "essai-efface-das";
 const COPY = "essai-copie-das";
@@ -30,7 +30,7 @@ export default {
     for ( const id of ids ) await hb("retirer", { identifier: id, deleteItem: true });
     ctx.restore(async () => { for ( const id of ids ) await hb("retirer", { identifier: id, deleteItem: true }); });
 
-    // --- 1. L'item supprimé du compendium emporte sa création -----------------------------------------------------------
+    // --- 1. The item deleted from the compendium takes its creation with it ---------------------------------------------
     const uuid = await hb("creer", { nature: "spell", name: "Essai effacé", identifier: A });
     const saved = await hb("automatiser", { identifier: A, recipes: RECIPES });
     ctx.expect(saved.saved, `automatisation enregistrée (${saved.problems.join(" ; ")})`);
@@ -49,7 +49,7 @@ export default {
     const again = await hb("creer", { nature: "spell", name: "Essai effacé", identifier: A });
     ctx.expect(typeof again === "string" && again !== uuid, "une nouvelle création reprend le même nom");
 
-    // --- 2. Une copie posée sur une fiche, supprimée : rien n'est retiré ------------------------------------------------
+    // --- 2. A copy placed on a sheet, deleted: nothing is removed -------------------------------------------------------
     const copyUuid = await hb("creer", { nature: "spell", name: "Essai copie", identifier: COPY });
     const mage = await ctx.token("Magicien");
     const { data: tok } = await ctx.call("get-scene-object", { type: "Token", objectId: mage.id });
@@ -62,7 +62,7 @@ export default {
     etat = await hb("etat");
     ctx.expect(etat.creations[COPY]?.uuid === copyUuid, "supprimer la copie de la fiche garde la création");
 
-    // --- 3. Orphelins au chargement, et remplacement proposé ---------------------------------------------------------------
+    // --- 3. Orphans on load, and the offered replacement ------------------------------------------------------------------
     const store = (await ctx.call("get-setting", { namespace: "darsh-homebrew", key: "creations" }));
     const value = store.value ?? store.settings?.[0]?.value ?? store;
     const entries = { ...(value?.entries ?? {}),
@@ -82,7 +82,7 @@ export default {
     ctx.expect(!etat.creations[ORPHAN] && !!etat.creations[NO_PACK] && !!etat.creations[A] && !!etat.creations[COPY],
       "les autres créations ne bougent pas");
 
-    // --- 4. « Supprimer cette création », objet compris ------------------------------------------------------------------
+    // --- 4. « Supprimer cette création », object included ----------------------------------------------------------------
     ctx.expect(await hb("retirer", { identifier: A, deleteItem: true }), "création supprimée depuis l'atelier");
     await wait(1000);
     etat = await hb("etat");

@@ -1,15 +1,15 @@
 /**
- * Un pack d'automatisation importé, de bout en bout (SPEC §8.5) — pack **synthétique**, construit ici : aucune donnée tierce.
+ * An imported automation pack, end to end (SPEC §8.5) — a **synthetic** pack, built here: no third-party data.
  *
- *  - L'Ensorceleur reçoit « Coup d'essai (pack) », une copie de son Trait de feu dont l'identifiant vient du nom (`coup-d-essai-pack`),
- *    comme un item importé par un outil tiers ; le pack le reconnaît par son id de document (`sources`) sous `poing-essai-das`, et
- *    lui donne +1d6 froid sur ses dégâts.
- *  - Résumé avant import (règles, sources, modules requis, conflits), import, règle vue par le moteur, jouée en combat ;
- *    désactivation (plus rien), réactivation, mise à jour 1.1.0 (2d6, interrupteur gardé), export, retrait (sources comprises).
- *  - Un second pack qui requiert un module absent : importé, inactif, rien d'enregistré.
- *  - L'export de créations de l'atelier (sans items) et son résumé : le conflit avec la création elle-même est dit.
+ *  - The Sorcerer receives « Coup d'essai (pack) », a copy of their Fire Bolt whose identifier comes from the name (`coup-d-essai-pack`),
+ *    like an item imported by a third-party tool; the pack recognises it by its document id (`sources`) under `poing-essai-das`, and
+ *    gives it +1d6 cold on its damage.
+ *  - Summary before import (rules, sources, required modules, conflicts), import, rule seen by the engine, played in combat;
+ *    disabling (nothing left), re-enabling, update to 1.1.0 (2d6, switch kept), export, removal (sources included).
+ *  - A second pack that requires a missing module: imported, inactive, nothing registered.
+ *  - The export of workshop creations (without items) and its summary: the conflict with the creation itself is told.
  *
- * Se lance avec le lanceur du moteur : `node tools/scenario.mjs "../Foundry dnd5e homebrew/tools/scenarios"` (depuis le dépôt du moteur).
+ * Run with the engine's runner: `node tools/scenario.mjs "../Foundry dnd5e homebrew/tools/scenarios"` (from the engine's repository).
  */
 const PACK = "essai-das-pack";
 const ABSENT = "essai-das-pack-absent";
@@ -39,7 +39,7 @@ export default {
     ctx.restore(() => hb("paquetRetirer", { id: PACK }));
     ctx.restore(() => hb("paquetRetirer", { id: ABSENT }));
 
-    // --- L'item sans identifiant utilisable --------------------------------------------------------------------------
+    // --- The item without a usable identifier -----------------------------------------------------------------------
     const sorc = await ctx.token("Ensorceleur");
     const zombi = await ctx.token("Zombi");
     const { data: tok } = await ctx.call("get-scene-object", { type: "Token", objectId: sorc.id });
@@ -56,7 +56,7 @@ export default {
     ctx.expect(before.identifier?.id === OWN_ID, `sans pack, l'item est reconnu sous « ${before.identifier?.id} » (tiré du nom)`);
     const sources = { [itemId]: RULE };
 
-    // --- Résumé, puis import --------------------------------------------------------------------------------------------
+    // --- Summary, then import -------------------------------------------------------------------------------------------
     const v1 = pack({ version: "1.0.0", formula: "1d6", sources });
     const sum = await hb("paquetApercu", { json: JSON.stringify(v1) });
     ctx.expect(sum.canImport && sum.ruleCount === 1 && sum.sourceCount === 1 && sum.decision === "new",
@@ -97,7 +97,7 @@ export default {
       ctx.expect(types.includes("cold") || /cold/.test(formula), `en combat : +1d6 froid ajouté par le pack (${JSON.stringify(types)}, « ${formula} »)`);
     }
 
-    // --- Désactiver, réactiver ------------------------------------------------------------------------------------------
+    // --- Disable, re-enable ---------------------------------------------------------------------------------------------
     await hb("paquetActiver", { id: PACK, enabled: false });
     await new Promise(r => setTimeout(r, 500));
     const off = (await hb("paquets")).find(p => p.id === PACK);
@@ -108,7 +108,7 @@ export default {
     await new Promise(r => setTimeout(r, 500));
     ctx.expect((await registered()).includes(RULE), "réactivé : la règle revient");
 
-    // --- Mise à jour ----------------------------------------------------------------------------------------------------
+    // --- Update ---------------------------------------------------------------------------------------------------------
     const v2 = pack({ version: "1.1.0", formula: "2d6", sources });
     const up = await hb("paquetApercu", { json: JSON.stringify(v2) });
     ctx.expect(up.decision === "update" && up.previous === "1.0.0", `résumé de la mise à jour : ${up.decision} depuis ${up.previous}`);
@@ -130,7 +130,7 @@ export default {
     const again = await hb("paquetApercu", { json: file.text });
     ctx.expect(again.canImport && again.decision === "same", "le fichier exporté se relit (même version)");
 
-    // --- Un module requis absent ----------------------------------------------------------------------------------------
+    // --- A missing required module --------------------------------------------------------------------------------------
     const absent = { ...v1, id: ABSENT, title: "Pack d'essai (module absent)", requires: { modules: ["module-inexistant-das"] }, sources: {} };
     const sumAbsent = await hb("paquetApercu", { json: JSON.stringify(absent) });
     ctx.expect(sumAbsent.canImport && !sumAbsent.status.active && sumAbsent.modules[0]?.present === false, "module absent : importable, mais sera inactif");
@@ -139,10 +139,10 @@ export default {
     const recAbsent = (await hb("paquets")).find(p => p.id === ABSENT);
     ctx.expect(recAbsent && recAbsent.enabled && !recAbsent.active && !recAbsent.registered.length
       && recAbsent.reasons.some(x => x.code === "MissingModules"), `module absent : rangé, inactif (${recAbsent?.reasons.map(x => x.code).join(", ")}), rien d'enregistré`);
-    // Les deux packs visent la même règle : le conflit est dit (l'inactif ne compte pas dans le plan).
+    // Both packs target the same rule: the conflict is told (the inactive one does not count in the plan).
     ctx.expect(!sumAbsent.conflicts.length || sumAbsent.conflicts.every(c => c.sources.includes(`pack:${ABSENT}`)), "conflits du résumé : seulement ceux de ce pack");
 
-    // --- Export de créations ----------------------------------------------------------------------------------------------
+    // --- Export of creations ----------------------------------------------------------------------------------------------
     const creations = Object.keys((await hb("etat")).creations ?? {});
     if ( creations.length ) {
       const exp = await hb("exporterCreations", { identifiers: [creations[0]], title: "Export d'essai", includeItems: false });
@@ -152,7 +152,7 @@ export default {
       ctx.expect(sumExp.canImport && sumExp.conflicts.some(c => c.identifier === creations[0] && c.sources.at(-1) === "creations"),
         "le résumé de cet export dit le conflit avec la création (qui l'emporte)");
 
-      // Avec ses items : créés à l'import dans le compendium Homebrew (dossier du pack), réexportés, supprimés avec le pack.
+      // With its items: created on import in the Homebrew compendium (the pack's folder), re-exported, deleted with the pack.
       const count = async () => (await ctx.call("list-compendium-entries", { packId: "world.darsh-homebrew" })).length;
       const withItems = await hb("exporterCreations", { identifiers: [creations[0]], title: "Export d'essai items", includeItems: true });
       const outItems = JSON.parse(withItems.text);
