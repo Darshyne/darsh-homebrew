@@ -4,8 +4,8 @@ import { pathToFileURL } from "node:url";
 import { resolve } from "node:path";
 import { CORE } from "./das-core.mjs";
 
-// Le catalogue du moteur : les tests de l'atelier suivent ses recettes réelles. DAS_CORE désigne un clone de `dnd5e-combat`
-// (la CI le récupère dans `core/`) ; sur un poste, le dépôt voisin (tests/das-core.mjs).
+// The engine's catalogue: the workshop's tests follow its real recipes. DAS_CORE points to a clone of `dnd5e-combat`
+// (CI fetches it into `core/`); on a workstation, the sibling repository (tests/das-core.mjs).
 const core = file => import(pathToFileURL(resolve(CORE, "module/scripts/core", file)).href);
 const { RECIPES, buildEntry } = await core("content/recipes.mjs");
 const { validateEntry } = await core("content/content.mjs");
@@ -48,7 +48,7 @@ describe("champs des recettes", () => {
 
   it("un champ conditionnel ne se montre que dans son cas", () => {
     const scope = RECIPES.attackModifier.fields.find(f => f.key === "scope");
-    expect(fieldVisible(RECIPES.attackModifier, scope, {})).toBe(true);   // carrier par défaut : item
+    expect(fieldVisible(RECIPES.attackModifier, scope, {})).toBe(true);   // default carrier: item
     expect(fieldVisible(RECIPES.attackModifier, scope, { carrier: "effect" })).toBe(false);
   });
 

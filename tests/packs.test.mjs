@@ -8,8 +8,8 @@ import { pathToFileURL } from "node:url";
 import { resolve } from "node:path";
 import { CORE } from "./das-core.mjs";
 
-// Le validateur du moteur (voir tests/creations.test.mjs). `validateSources` n'existe que depuis le §277 du moteur : à défaut, le
-// contrôle local de l'atelier.
+// The engine's validator (see tests/creations.test.mjs). `validateSources` only exists since the engine's §277: failing that, the
+// workshop's local check.
 const { validateEntry, validateSources, validateAliases } = await import(pathToFileURL(resolve(CORE, "module/scripts/core/content/content.mjs")).href);
 const facts = new Proxy({}, { has: () => true, get: () => true });
 // `validateAliases`: an engine with aliases only (Homebrew ++ lot 2); the engine's API also refuses an alias of an identifier it
@@ -19,7 +19,7 @@ const engine = { validate: entry => validateEntry(entry, { facts }), ...(validat
 /** Whether the engine under test knows aliases and role selectors (a Core before lot 2 does not: those tests are skipped). */
 const LOT2 = typeof validateAliases === "function";
 
-/** Un pack synthétique : des règles sur des identifiants inventés ou SRD, aucun contenu. */
+/** A synthetic pack: rules on invented or SRD identifiers, no content. */
 const pack = (over={}) => ({
   format: "das-pack", formatVersion: 1, id: "pack-essai", title: "Pack d'essai", version: "1.0.0", authors: ["Essai"],
   license: "MIT", contentVersion: 1,
@@ -101,7 +101,7 @@ describe("migration du format", () => {
     expect(migrated.formatVersion).toBe(2);
     expect(Object.keys(migrated.rules)).toEqual(["poing-d-essai", "fire-bolt"]);
     expect(migratePack(old, {}, 2).errors[0].code).toBe("FormatNoMigration");
-    // L'original n'est pas touché.
+    // The original is not touched.
     expect(old.regles).toBeDefined();
   });
 
@@ -400,7 +400,7 @@ describe("résumé d'import", () => {
   });
 
   it("une règle rangée sous la clé « __proto__ » est refusée comme tout identifiant faux, pas écartée en silence", () => {
-    // Seul `JSON.parse` fait de « __proto__ » une clé propre : c'est ainsi qu'arrive un fichier de pack.
+    // Only `JSON.parse` makes « __proto__ » an own key: that is how a pack file arrives.
     const rules = JSON.parse('{"poing-d-essai":{"teleport":{"distance":30,"units":"ft"}},"__proto__":{"cleInconnue":true}}');
     const raw = pack({ rules });
     const sum = summarizeImport(raw, { engine, store: {}, env: env() });
