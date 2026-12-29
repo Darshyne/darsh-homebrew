@@ -1,9 +1,9 @@
 /**
- * Le seul passage vers le moteur (`dnd5e-combat`) : son API publique, rien d'autre. Le moteur ne connaît pas ce module.
+ * The only way to the engine (`dnd5e-combat`): its public API, nothing else. The engine does not know this module.
  */
 const ENGINE_ID = "dnd5e-combat";
 
-/** L'API de contenu du moteur, ou null s'il n'est pas actif (il est requis : ne devrait pas arriver). */
+/** The engine's content API, or null if it is not active (it is required: should not happen). */
 export function content() {
   return game.modules.get(ENGINE_ID)?.api?.content ?? null;
 }
@@ -29,17 +29,17 @@ export function recipes() {
   return catalogue.view;
 }
 
-/** L'entrée tirée d'une liste de recettes : `{ entry, errors }`. */
+/** The entry built from a list of recipes: `{ entry, errors }`. */
 export function build(list, ctx) {
   return recipes().build(list, ctx);
 }
 
-/** Les erreurs d'une entrée du schéma (vide = valide). */
+/** The errors of a schema entry (empty = valid). */
 export function validate(entry) {
   return content()?.validate(entry) ?? ["moteur absent"];
 }
 
-/** L'automatisation en vigueur sur un item (toutes couches), pour une reprise « à partir de… ». */
+/** The automation in effect on an item (all layers), to take it over "starting from…". */
 export function entryOf(item) {
   return content()?.of(item)?.entry ?? null;
 }
@@ -55,8 +55,8 @@ export function verdictOf(item) {
 }
 
 /**
- * Une automatisation existe-t-elle déjà sous cet identifiant, venue d'ailleurs que de cet atelier (contenu livré par le moteur,
- * ou un autre module) ? `shipped` est le contenu en vigueur, tables enregistrées comprises — la nôtre aussi : on l'écarte.
+ * Does an automation already exist under this identifier, coming from somewhere else than this workshop (content shipped by the engine,
+ * or another module)? `shipped` is the content in effect, registered tables included — ours too: it is set aside.
  */
 export function takenElsewhere(identifier, source) {
   const api = content();
@@ -65,23 +65,23 @@ export function takenElsewhere(identifier, source) {
     || !(api.registered?.()[source] ?? []).includes(identifier);
 }
 
-/** Enregistre (ou remplace) une table auprès du moteur, sur ce client ; `options.sources` : moteur ≥ §277 ; `options.aliases`: an engine with aliases. */
+/** Registers (or replaces) a table with the engine, on this client; `options.sources`: engine ≥ §277; `options.aliases`: an engine with aliases. */
 export function register(source, table, options) {
   return content()?.register(source, table, options) ?? null;
 }
 
-/** Retire une table (et ses sources) du moteur, sur ce client. */
+/** Removes a table (and its sources) from the engine, on this client. */
 export function unregister(source) {
   return content()?.unregister?.(source) ?? false;
 }
 
-/** Les sources enregistrées auprès du moteur, par table. */
+/** The sources registered with the engine, per table. */
 export function registered() {
   return content()?.registered?.() ?? {};
 }
 
 /**
- * De quoi lire un pack : la validation d'une entrée, celle d'une table de sources quand le moteur l'a (§277), and that of an
+ * What is needed to read a pack: the validation of an entry, that of a source table when the engine has it (§277), and that of an
  * alias table when the engine has aliases.
  */
 export function validators() {
@@ -91,7 +91,7 @@ export function validators() {
 }
 
 /**
- * Ce qui décide si un pack agit dans ce monde : version du moteur et de son schéma, modules actifs, sources enregistrables.
+ * What decides whether a pack acts in this world: version of the engine and of its schema, active modules, registrable sources.
  * `aliasesSupported`: the engine registers aliases (`api.content.aliases`). `builtinKeys(id)`: the entry the engine itself ships
  * under an identifier, tables apart (`api.content.builtin`), or null.
  * `statusesSupported`: the engine declares custom conditions (`api.statuses`).
@@ -112,8 +112,8 @@ export function environment() {
 }
 
 /**
- * Le moteur livre-t-il lui-même une règle pour cet identifiant (hors tables enregistrées) ? `api.content.builtin` (§277) ; un moteur
- * plus ancien : le contenu en vigueur que nulle table n'a apporté.
+ * Does the engine itself ship a rule for this identifier (registered tables apart)? `api.content.builtin` (§277); an older
+ * engine: the content in effect that no table brought.
  */
 export function builtinIds() {
   const api = content();
@@ -123,15 +123,15 @@ export function builtinIds() {
 }
 
 /**
- * Le niveau d'automatisation du moteur applique-t-il le contenu (niveau Intégral, §117 du moteur) ? Au-dessous, les créations
- * sont enregistrées mais sans effet. Un moteur sans niveaux (avant 0.202.0) : oui.
+ * Does the engine's automation level apply the content (Full level, engine §117)? Below it, creations are registered but have no
+ * effect. An engine without levels (before 0.202.0): yes.
  */
 export function contentApplies() {
   const api = game.modules.get(ENGINE_ID)?.api;
   return typeof api?.levelAtLeast === "function" ? api.levelAtLeast("full") : true;
 }
 
-/** `api.settings.registerWindow` du moteur (≥ 0.241.0), ou null. */
+/** The engine's `api.settings.registerWindow` (≥ 0.241.0), or null. */
 export function settingsWindow() {
   const fn = game.modules.get(ENGINE_ID)?.api?.settings?.registerWindow;
   return typeof fn === "function" ? fn : null;

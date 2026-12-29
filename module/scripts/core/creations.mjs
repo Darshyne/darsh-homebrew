@@ -1,15 +1,15 @@
 /**
- * Les créations de l'atelier, sans Foundry (SPEC §8.4) : leur forme rangée, les valeurs par défaut des recettes, et la table
- * de contenu qu'on en tire pour le moteur.
+ * The workshop's creations, without Foundry (SPEC §8.4): their stored shape, the default values of the recipes, and the content
+ * table drawn from them for the engine.
  *
- * Rangement (réglage monde `creations`) :
- *   { v: 1, entries: { <identifiant>: { uuid, name, recipes: [{ type, values }], base, keepBase, recipesVersion } } }
+ * Store (world setting `creations`):
+ *   { v: 1, entries: { <identifier>: { uuid, name, recipes: [{ type, values }], base, keepBase, recipesVersion } } }
  *
- * `base` : l'automatisation reprise de l'objet de départ (« à partir de… »), gardée telle quelle et non éditable ; `keepBase`
- * dit si elle s'applique. Les recettes (core/recipes.mjs du moteur) s'y ajoutent.
+ * `base`: the automation taken over from the starting object ("starting from…"), kept as is and not editable; `keepBase`
+ * says whether it applies. The recipes (the engine's core/recipes.mjs) are added to it.
  *
- * Fonctions pures : la construction d'une entrée est passée en argument (`build`, celle du moteur), pour que ce module ne
- * connaisse pas le schéma.
+ * Pure functions: the building of an entry is passed as an argument (`build`, the engine's), so that this module does not
+ * know the schema.
  */
 
 import { normalizeChoice, isIdentifierKey } from "./animations.mjs";
@@ -33,7 +33,7 @@ export function sourceChanged(creation, currentFingerprint) {
   return !!stored && (typeof currentFingerprint === "string") && !!currentFingerprint && (stored !== currentFingerprint);
 }
 
-/** Le rangement, toujours bien formé (un réglage vide ou d'une autre version donne un rangement vide). */
+/** The store, always well formed (an empty setting or one of another version gives an empty store). */
 export function normalizeStore(raw) {
   if ( !isObject(raw) || (raw.v !== STORE_VERSION) || !isObject(raw.entries) ) return { v: STORE_VERSION, entries: {} };
   const entries = {};
@@ -62,7 +62,7 @@ export function normalizeStore(raw) {
   return { v: STORE_VERSION, entries };
 }
 
-/** Le rangement avec une création ajoutée ou remplacée (`null` la retire). Ne modifie pas l'original. */
+/** The store with a creation added or replaced (`null` removes it). Does not modify the original. */
 export function withCreation(store, identifier, creation) {
   const next = normalizeStore(store);
   if ( creation === null ) delete next.entries[identifier];
@@ -71,7 +71,7 @@ export function withCreation(store, identifier, creation) {
 }
 
 /**
- * Un identifiant dnd5e tiré d'un nom : minuscules, sans accents, mots séparés par des tirets (comme `formatIdentifier`).
+ * A dnd5e identifier drawn from a name: lower case, no accents, words separated by hyphens (like `formatIdentifier`).
  * « Trait de givre » → « trait-de-givre ».
  */
 export function suggestIdentifier(name) {
@@ -79,12 +79,12 @@ export function suggestIdentifier(name) {
     .replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "");
 }
 
-/** Un identifiant acceptable : minuscules, chiffres et tirets, ni vide ni bordé de tirets. */
+/** An acceptable identifier: lower case letters, digits and hyphens, neither empty nor edged with hyphens. */
 export function isIdentifier(id) {
   return (typeof id === "string") && /^[a-z0-9]+(-[a-z0-9]+)*$/.test(id);
 }
 
-/** Le champ a-t-il un sens, vu les autres valeurs (`when` de la recette) ? */
+/** Does the field make sense, given the other values (the recipe's `when`)? */
 export function fieldVisible(recipe, field, values={}) {
   if ( !field.when ) return true;
   return Object.entries(field.when).every(([key, want]) => {
@@ -111,7 +111,7 @@ export function matchesSearch(key, words) {
   return words.every(w => String(key ?? "").includes(w));
 }
 
-/** Les valeurs de départ d'une recette : les défauts de ses champs. */
+/** The starting values of a recipe: the defaults of its fields. */
 export function defaultValues(recipe) {
   const values = {};
   for ( const f of recipe?.fields ?? [] ) {
@@ -122,7 +122,7 @@ export function defaultValues(recipe) {
   return values;
 }
 
-/** L'argument de départ d'une clause, selon le genre d'argument du fait. */
+/** The starting argument of a clause, according to the fact's kind of argument. */
 export function defaultArg(kind, { identifier="" }={}) {
   switch ( kind ) {
     case "true": return true;
@@ -135,7 +135,7 @@ export function defaultArg(kind, { identifier="" }={}) {
   }
 }
 
-/** Une valeur saisie dans un champ de formulaire, mise dans le type du champ. */
+/** A value typed into a form field, cast to the field's type. */
 export function parseFieldValue(kind, raw) {
   switch ( kind ) {
     case "boolean": return raw === true || raw === "true" || raw === "on";
@@ -148,15 +148,15 @@ export function parseFieldValue(kind, raw) {
   }
 }
 
-/** L'entrée d'une création : sa base (si gardée) et ses recettes. */
+/** The entry of a creation: its base (if kept) and its recipes. */
 export function compileCreation(identifier, creation, build) {
   const base = creation.keepBase ? creation.base : null;
   return build(creation.recipes, { identifier, base });
 }
 
 /**
- * La table de contenu de toutes les créations, pour `api.content.register`. Une création qui ne donne rien (aucune recette,
- * pas de base) n'y figure pas. Les erreurs sont rendues par identifiant ; une création en erreur est écartée.
+ * The content table of all the creations, for `api.content.register`. A creation that yields nothing (no recipe,
+ * no base) is not in it. Errors are returned per identifier; a creation in error is left out.
  * @returns {{table: Record<string, object>, errors: Record<string, string[]>}}
  */
 export function compileTable(store, build, validate=() => []) {
@@ -172,9 +172,9 @@ export function compileTable(store, build, validate=() => []) {
 }
 
 /**
- * Les créations dont l'item n'existe plus (issue #4). `exists(uuid)` : `true` (l'item est là), `false` (il n'y est plus), `null`
- * (impossible à dire : son compendium manque). Une création sans uuid est orpheline. Les cas `null` ne sont jamais rangés parmi
- * les orphelins : un compendium absent viderait sinon toutes les règles du monde d'un coup.
+ * The creations whose item no longer exists (issue #4). `exists(uuid)`: `true` (the item is there), `false` (it is gone), `null`
+ * (impossible to tell: its compendium is missing). A creation without a uuid is an orphan. The `null` cases are never counted
+ * among the orphans: a missing compendium would otherwise wipe all the world's rules at once.
  * @returns {{ orphans: string[], unknown: string[] }}
  */
 export function orphansOf(store, exists) {
@@ -188,15 +188,15 @@ export function orphansOf(store, exists) {
   return { orphans, unknown };
 }
 
-/** Les identifiants des créations dont l'item est exactement ce uuid (jamais une copie posée sur une fiche, qui a le sien). */
+/** The identifiers of the creations whose item is exactly this uuid (never a copy placed on a sheet, which has its own). */
 export function creationsOfItem(store, uuid) {
   if ( !uuid ) return [];
   return Object.entries(normalizeStore(store).entries).filter(([, c]) => c.uuid === uuid).map(([id]) => id);
 }
 
 /**
- * Où en est un identifiant parmi les créations : `free` (libre), `live` (pris par une création dont l'item existe — ou dont on ne
- * peut rien dire), `orphan` (pris par une création dont l'item n'existe plus : elle peut être remplacée).
+ * Where an identifier stands among the creations: `free`, `live` (taken by a creation whose item exists — or about which nothing
+ * can be said), `orphan` (taken by a creation whose item no longer exists: it can be replaced).
  */
 export function identifierStatus(store, identifier, exists) {
   const c = normalizeStore(store).entries[identifier];

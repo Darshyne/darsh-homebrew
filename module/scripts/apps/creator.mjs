@@ -1,13 +1,13 @@
 /**
- * Le créateur (SPEC §8.2) : une fenêtre, des étapes.
+ * The creator (SPEC §8.2): one window, several steps.
  *
- *   start      partir de rien, ou d'un objet existant (glissé dans la fenêtre)
- *   nature     sort, aptitude, objet… (à partir de rien seulement)
- *   identity   nom, image, identifiant ; « Créer » range l'item dans le compendium du monde
- *   native     la fiche dnd5e de l'item, pour ses activités et ses effets (l'atelier ne refait pas l'éditeur du système)
- *   automation les recettes du moteur, posées et réglées ; « Enregistrer » écrit la création
+ *   start      start from nothing, or from an existing object (dropped into the window)
+ *   nature     spell, feature, object… (from nothing only)
+ *   identity   name, image, identifier; « Créer » stores the item in the world compendium
+ *   native     the dnd5e item sheet, for its activities and effects (the workshop does not remake the system's editor)
+ *   automation the engine's recipes, added and configured; « Enregistrer » writes the creation
  *
- * Rouvrir une création existante (en-tête de sa fiche) mène directement à `automation`.
+ * Reopening an existing creation (header of its sheet) leads straight to `automation`.
  */
 import { MODULE_ID, loc, escape } from "../shared.mjs";
 import { suggestIdentifier, isIdentifier, defaultValues, defaultArg, parseFieldValue } from "../core/creations.mjs";
@@ -39,7 +39,7 @@ const STEPS = ["start", "nature", "identity", "native", "automation"];
 const CONDITION_NATURE = "condition";
 
 export class Creator extends ApplicationV2 {
-  /** @param {{identifier?: string}} options  une création existante à rouvrir */
+  /** @param {{identifier?: string}} options  an existing creation to reopen */
   constructor({ identifier=null, ...options }={}) {
     super(options);
     this.draft = identifier ? Creator.#stateOf(identifier) : Creator.#blank();
@@ -75,7 +75,7 @@ export class Creator extends ApplicationV2 {
     }
   };
 
-  /** Ouvre le créateur ; une création déjà ouverte est ramenée au premier plan. */
+  /** Opens the creator; a creation already open is brought to the front. */
   static open(identifier=null, { read=false, choices=null }={}) {
     if ( !game.user.isGM ) return ui.notifications.warn(loc("Refus.MJSeul"));
     if ( identifier ) {
@@ -259,7 +259,7 @@ export class Creator extends ApplicationV2 {
   /** The animation panel's models, read once per window. */
   animCache = {};
 
-  /** Les étapes, celle en cours en avant. */
+  /** The steps, the current one highlighted. */
   #steps() {
     const shown = STEPS.filter(s => !(this.draft.editing && ["start", "nature", "identity"].includes(s))
       && !((s === "nature") && this.draft.sourceUuid));
@@ -323,7 +323,7 @@ export class Creator extends ApplicationV2 {
       ${pack}`;
   }
 
-  /** Ce qui empêche de créer l'item (vide : rien). */
+  /** What prevents creating the item (empty: nothing). */
   #identityProblems() {
     return identityProblems(this.draft).map(([key, data]) => loc(key, data));
   }
@@ -443,7 +443,7 @@ export class Creator extends ApplicationV2 {
       const disabled = this.#identityProblems().length || !homebrewPack() ? "disabled" : "";
       buttons.push(`<button type="button" data-action="createItem" ${disabled}><i class="fa-solid fa-wand-magic-sparkles"></i> ${escape(loc("Bouton.Creer"))}</button>`);
     }
-    // Une création rangée (rouverte, ou créée dans cette fenêtre) peut être supprimée (issue #4) ; le bouton se tient à gauche.
+    // A stored creation (reopened, or created in this window) can be deleted (issue #4); the button sits on the left.
     if ( (s.step === "automation") && creationOf(s.identifier) ) buttons.unshift(`<button type="button" class="dhb-danger" data-action="deleteCreation"><i class="fa-solid fa-trash"></i> ${escape(loc("Supprimer.Bouton"))}</button>`);
     if ( s.step === "automation" ) buttons.push(`<button type="button" data-action="save"><i class="fa-solid fa-floppy-disk"></i> ${escape(loc("Bouton.Enregistrer"))}</button>`);
     return `<footer class="dhb-footer">${buttons.join("")}</footer>`;
@@ -453,7 +453,7 @@ export class Creator extends ApplicationV2 {
   /*  Saisie                                                             */
   /* ------------------------------------------------------------------ */
 
-  /** Une saisie change : la valeur va dans l'état, la fenêtre se redessine (champs conditionnels, argument d'un fait). */
+  /** An input changes: the value goes into the state, the window is redrawn (conditional fields, a fact's argument). */
   #onChange(event) {
     const el = event.target;
     const s = this.draft;
@@ -489,7 +489,7 @@ export class Creator extends ApplicationV2 {
     this.render();
   }
 
-  /** Une partie d'une clause de condition. Changer le fait remet son argument à zéro. */
+  /** One part of a condition clause. Changing the fact resets its argument. */
   #setClause(recipe, d, el) {
     const clauses = recipe.values[d.field] ??= [];
     const clause = clauses[Number(d.clause)];
@@ -512,7 +512,7 @@ export class Creator extends ApplicationV2 {
     }
   }
 
-  /** Un item glissé dans la fenêtre, à l'étape de départ : il devient le modèle. */
+  /** An item dropped into the window, on the start step: it becomes the model. */
   async #onDrop(event) {
     if ( this.draft.step !== "start" ) return;
     event.preventDefault();
@@ -576,7 +576,7 @@ export class Creator extends ApplicationV2 {
     this.render();
   }
 
-  /** L'item est créé dans le compendium, la création rangée (sans recette) : on peut passer aux activités. */
+  /** The item is created in the compendium, the creation stored (without a recipe): on to the activities. */
   static async #onCreateItem(event, target) {
     const s = this.draft;
     if ( this.#identityProblems().length ) return;
@@ -669,8 +669,8 @@ export class Creator extends ApplicationV2 {
   }
 
   /**
-   * Supprime la création, après confirmation (issue #4) : ses règles quittent le moteur, et son item le compendium si la case
-   * reste cochée. Les copies posées sur des fiches restent, sans automatisation.
+   * Deletes the creation, after confirmation (issue #4): its rules leave the engine, and its item the compendium if the box
+   * stays ticked. The copies placed on sheets remain, without automation.
    */
   static async #onDeleteCreation() {
     const s = this.draft;
@@ -694,7 +694,7 @@ export class Creator extends ApplicationV2 {
     return this.close();
   }
 
-  /** Enregistre la création ; refusé tant qu'elle a des erreurs (le moteur l'écarterait). */
+  /** Saves the creation; refused while it has errors (the engine would discard it). */
   static async #onSave() {
     const s = this.draft;
     // A draft read in this window: the creation keeps the fingerprint of the text it came from.

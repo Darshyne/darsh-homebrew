@@ -1,9 +1,9 @@
 /**
- * Les formulaires des recettes, bâtis d'après le catalogue du moteur (`api.content.recipes`) : un champ par `kind`, une ligne par
- * clause de condition. Rien ici ne connaît le sens d'une recette ; les choix qui dépendent de dnd5e (types de dégâts, états,
- * tailles…) viennent de CONFIG, ceux qui dépendent de l'objet (activités, effets) de l'item passé.
+ * The recipe forms, built from the engine's catalogue (`api.content.recipes`): one field per `kind`, one row per condition
+ * clause. Nothing here knows the meaning of a recipe; the choices that depend on dnd5e (damage types, conditions, sizes…) come
+ * from CONFIG, those that depend on the object (activities, effects) from the item passed in.
  *
- * Chaque saisie porte des `data-*` qui disent où ranger sa valeur ; `readInput` les relit (creator.mjs).
+ * Each input carries `data-*` attributes that say where to store its value; `readInput` reads them back (creator.mjs).
  */
 import { loc, engineLoc, escape, option, labelOf } from "../shared.mjs";
 import * as engine from "../adapter/engine.mjs";
@@ -11,7 +11,7 @@ import { fieldVisible, searchKey, searchWords, matchesSearch } from "../core/cre
 
 const valueLabel = v => engineLoc(`Recette.Valeur.${v}`);
 
-/** Les choix d'un genre qui vient de dnd5e ou du cœur : `[[valeur, libellé]]`. */
+/** The choices of a kind that comes from dnd5e or the core: `[[value, label]]`. */
 function configChoices(kind, { factOptions }={}) {
   switch ( kind ) {
     case "damageType":
@@ -33,22 +33,22 @@ function configChoices(kind, { factOptions }={}) {
   }
 }
 
-/** Les activités de l'item (filtrées par type), `[[id, libellé]]`. */
+/** The item's activities (filtered by type), `[[id, label]]`. */
 function activityChoices(item, types) {
   const list = item?.system?.activities ? Array.from(item.system.activities) : [];
   return list.filter(a => !types?.length || types.includes(a.type)).map(a => [a.id, `${a.name} (${a.type})`]);
 }
 
-/** Les effets de l'item, `[[id, libellé]]`. */
+/** The item's effects, `[[id, label]]`. */
 function effectChoices(item) {
   return Array.from(item?.effects ?? []).map(e => [e.id, e.name]);
 }
 
 /**
- * Les états proposés : ceux de jeu seulement, d'après `CONFIG.DND5E.conditionTypes` de dnd5e 6 (config.mjs:3640) — les
- * conditions des règles d'abord, puis les états secondaires que dnd5e marque `pseudo` (Saignement, Maudit, Réduit au
- * silence…). Les marqueurs techniques de `CONFIG.statusEffects` qui n'y sont pas (abris, Concentré, Pointe, Désengagé,
- * Réaction utilisée…) sont écartés. Rend `{ conditions, others }`, chacun `[[id, libellé]]` trié, limité aux états connus du cœur.
+ * The conditions offered: gameplay ones only, from dnd5e 6's `CONFIG.DND5E.conditionTypes` (config.mjs:3640) — the rules'
+ * conditions first, then the secondary ones dnd5e marks `pseudo` (Bleeding, Cursed, Silenced…). The technical markers of
+ * `CONFIG.statusEffects` that are not in it (cover, Concentrating, Dash, Disengaged, Reaction used…) are left out.
+ * Returns `{ conditions, others }`, each a sorted `[[id, label]]`, limited to the conditions the core knows.
  */
 function statusGroups() {
   const known = new Map(CONFIG.statusEffects.filter(s => s.id).map(s => [s.id, s]));
@@ -65,7 +65,7 @@ function statusGroups() {
   return { conditions: sorted(conditions), custom: sorted(custom), others: sorted(others) };
 }
 
-/** Le `<select>` d'un état, par groupes ; une valeur déjà choisie hors de la liste (création ancienne, base reprise) est gardée. */
+/** The `<select>` of a condition, by groups; an already chosen value outside the list (old creation, taken-over base) is kept. */
 function statusSelect(attrs, value, blank=null) {
   const { conditions, custom, others } = statusGroups();
   const listed = new Set([...conditions, ...custom, ...others].map(([id]) => id));
@@ -77,7 +77,7 @@ function statusSelect(attrs, value, blank=null) {
   return `<select ${attrs}>${first}${extra}${group(loc("Etat.Conditions"), conditions)}${group(loc("Etat.Maison"), custom)}${group(loc("Etat.Autres"), others)}</select>`;
 }
 
-/** Un `<select>` ; `blank` : libellé d'une première option vide. */
+/** A `<select>`; `blank`: label of an empty first option. */
 function select(attrs, choices, value, blank=null) {
   const opts = (blank !== null ? [option("", blank, !value)] : []).concat(choices.map(([v, l]) => option(v, l, v === value)));
   return `<select ${attrs}>${opts.join("")}</select>`;
@@ -95,7 +95,7 @@ function checkList(at, choices, value) {
     ${list.includes(v) ? "checked" : ""}> ${escape(l)}</label>`).join("")}</div>`;
 }
 
-/** Le champ d'une recette. `at` : les attributs data qui désignent la valeur. */
+/** The field of a recipe. `at`: the data attributes that designate the value. */
 function fieldInput(field, value, { item, at }) {
   const attrs = `${at} data-kind="${field.kind}"`;
   switch ( field.kind ) {
@@ -136,7 +136,7 @@ function fieldInput(field, value, { item, at }) {
   }
 }
 
-/** L'argument d'une clause de condition, selon le genre d'argument du fait. */
+/** The argument of a condition clause, according to the fact's kind of argument. */
 function clauseArg(kind, arg, at, recipes) {
   const part = p => `${at} data-part="${p}"`;
   switch ( kind ) {
@@ -163,7 +163,7 @@ function clauseArg(kind, arg, at, recipes) {
   }
 }
 
-/** L'éditeur de condition : une ligne par clause, toutes requises. */
+/** The condition editor: one row per clause, all required. */
 function conditionInput(field, clauses, { recipeIndex, recipes }) {
   const facts = recipes.facts;
   const factChoices = Object.keys(facts).map(k => [k, engineLoc(`Recette.Fait.${k.replace(".", "_")}`)]);
@@ -184,7 +184,7 @@ function conditionInput(field, clauses, { recipeIndex, recipes }) {
   </div>`;
 }
 
-/** Le bloc d'une recette posée sur l'objet. */
+/** The block of a recipe placed on the object. */
 export function recipeBlock(recipe, type, values, index, { item, recipes }) {
   const fields = recipe.fields.filter(f => fieldVisible(recipe, f, values)).map(f => {
     const label = `<span class="dhb-label">${escape(engineLoc(`Recette.Champ.${f.key}`))}${f.required ? " *" : ""}</span>`;
@@ -205,7 +205,7 @@ export function recipeBlock(recipe, type, values, index, { item, recipes }) {
 }
 
 /**
- * Le catalogue des recettes, rangé par catégorie, pour en ajouter une. A search box narrows it (`filterCatalogue`): each
+ * The recipe catalogue, grouped by category, to add one. A search box narrows it (`filterCatalogue`): each
  * button carries the words it answers to — its name, its hint and its category — in `data-search`.
  */
 export function catalogue(recipes, used, query="") {
@@ -252,8 +252,8 @@ export function filterCatalogue(root, query) {
 }
 
 /**
- * Un problème de construction (`issues` de `api.content.recipes.build`) dit dans la langue du client : « Recette — Champ :
- * message ». Le message vient des libellés du moteur (`DND5ECOMBAT.Recette.Erreur.<code>`), le champ de `Recette.Champ`.
+ * A build problem (`issues` of `api.content.recipes.build`) told in the client's language: "Recipe — Field:
+ * message". The message comes from the engine's labels (`DND5ECOMBAT.Recette.Erreur.<code>`), the field from `Recette.Champ`.
  */
 export function describeIssue(issue) {
   const recipe = issue.type ? engineLoc(`Recette.${issue.type}.Nom`) : null;

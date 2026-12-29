@@ -74,20 +74,20 @@ export const testApi = {
     return anim.preview(c.uuid, choice ?? choiceOf(identifier, c) ?? { as: identifier }, part);
   },
   retirer: ({ identifier, deleteItem=false }) => workshop.removeCreation(identifier, { deleteItem }),
-  /** Retire les créations orphelines (comme au chargement) : `{ removed, unknown }`. */
+  /** Removes the orphan creations (as on load): `{ removed, unknown }`. */
   nettoyer: ({ notify=true }={}) => workshop.cleanOrphans({ notify }),
-  /** Supprime un document (uuid) comme le ferait le MJ dans le compendium : le hook `deleteItem` fait le reste. */
+  /** Deletes a document (uuid) as the GM would in the compendium: the `deleteItem` hook does the rest. */
   supprimerDocument: async ({ uuid }) => {
     const doc = await fromUuid(uuid);
     if ( !doc ) return false;
     await doc.delete();
     return true;
   },
-  /** Ce document (uuid) existe-t-il ? */
+  /** Does this document (uuid) exist? */
   existe: async ({ uuid }) => !!(await fromUuid(uuid)),
-  /** Les problèmes et avis de l'étape Identité pour cet identifiant (clés de traduction). */
+  /** The problems and notices of the Identity step for this identifier (translation keys). */
   identite: ({ name, identifier }) => ({ problems: workshop.identityProblems({ name, identifier }), notices: workshop.identityNotices({ identifier }) }),
-  /** Ce que le moteur applique à un item (uuid), couches comprises. */
+  /** What the engine applies to an item (uuid), layers included. */
   moteur: async ({ uuid }) => {
     const item = await fromUuid(uuid);
     const of = item ? engine.content()?.of(item) : null;
@@ -502,7 +502,7 @@ export const testApi = {
     return { offer, texte: app.element?.innerText ?? null, apercu: app.element?.querySelector(".dhb-request-text")?.textContent ?? null,
       check: app.dhbRequest?.check ?? null };
   },
-  /** Ouvre le créateur et rend son texte (et ses boutons) après rendu. */
+  /** Opens the creator and returns its text (and its buttons) after rendering. */
   ouvrir: async ({ identifier=null }={}) => {
     const app = await Creator.open(identifier);
     return { id: app?.id, texte: app?.element?.innerText ?? null };
@@ -523,7 +523,7 @@ export const testApi = {
       recipe: Number(el.dataset.recipe), field: el.dataset.field, kind: el.dataset.kind ?? null, option: el.dataset.option ?? null,
       checked: el.type === "checkbox" ? el.checked : null, value: el.type === "checkbox" ? null : el.value }));
   },
-  /** Le texte de toutes les fenêtres du créateur ouvertes. */
+  /** The text of all the open creator windows. */
   fenetres: () => Array.from(foundry.applications.instances.values()).filter(a => a instanceof Creator)
     .map(a => ({ id: a.id, step: a.draft?.step, texte: a.element?.innerText })),
   fermer: () => Promise.all(Array.from(foundry.applications.instances.values()).filter(a => (a instanceof Creator) || (a instanceof PacksManager)
@@ -600,15 +600,15 @@ export const testApi = {
   },
   /** Duplicates a creation as the library's button does: `{ identifier, uuid }` of the copy. */
   dupliquer: ({ identifier }) => library.duplicateCreation(identifier),
-  // --- Packs (SPEC §8.5) : `json` est le texte du fichier (ou l'objet). -----------------------------------------------------
-  /** Le résumé que le MJ verrait avant d'accepter. */
+  // --- Packs (SPEC §8.5): `json` is the text of the file (or the object). --------------------------------------------------
+  /** The summary the GM would see before accepting. */
   paquetApercu: ({ json }) => packs.previewPack(json),
-  /** Importe (ou met à jour) un pack : refusé s'il a une erreur. */
+  /** Imports (or updates) a pack: refused if it has an error. */
   paquetImporter: async ({ json }) => {
     const r = await packs.importPack(json);
     return { imported: r.imported, items: r.items, summary: r.summary };
   },
-  /** Les packs importés et leur état ; `registered` : ce que le moteur a reçu sous leur source. */
+  /** The imported packs and their state; `registered`: what the engine received under their source. */
   paquets: () => packs.listPacks(),
   paquetActiver: ({ id, enabled=true }) => packs.setPackEnabled(id, enabled),
   paquetRetirer: ({ id, deleteItems=false }) => packs.removePack(id, { deleteItems }),
@@ -643,14 +643,14 @@ export const testApi = {
     const still = foundry.applications.instances.get(id);
     return { open: !!still?.rendered, step: still?.draft?.step ?? null, texte: still?.element?.innerText ?? null };
   },
-  /** Le fichier d'un pack importé : `{ name, text }`. */
+  /** The file of an imported pack: `{ name, text }`. */
   paquetExporter: ({ id }) => packs.exportImportedPack(id),
-  /** Un pack tiré de créations : `{ name, text, skipped }`. */
+  /** A pack drawn from creations: `{ name, text, skipped }`. */
   exporterCreations: async args => {
     const { name, text, skipped, conditions: joined } = await packs.exportCreations(args ?? {});
     return { name, text, skipped, conditions: joined };
   },
-  /** Les sources que le moteur a reçues, et l'identifiant sous lequel il reconnaît un item (uuid). */
+  /** The sources the engine received, and the identifier under which it recognises an item (uuid). */
   sources: async ({ uuid }={}) => ({
     registered: engine.content()?.sources?.() ?? null,
     identifier: uuid ? engine.content()?.identifierOf?.(await fromUuid(uuid)) ?? null : null
@@ -701,7 +701,7 @@ export const testApi = {
     // `soon`: creature creation is switched off (core/features.mjs); a text then opens nothing.
     return { texte: app?.element?.innerText ?? null, soon: creaturesSoon(), opened: !!app };
   },
-  /** Ouvre la fenêtre des packs (avec un fichier : son résumé) et rend son texte. */
+  /** Opens the packs window (with a file: its summary) and returns its text. */
   paquetFenetre: async ({ json=null }={}) => {
     const app = await PacksManager.open();
     const win = foundry.applications.instances.get(`${MODULE_ID}-packs`) ?? app;

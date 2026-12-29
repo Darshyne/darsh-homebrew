@@ -1,10 +1,10 @@
 /**
- * Les packs d'automatisation importés, sans Foundry (SPEC §5, §7, §8.5) : lecture et contrôle d'un fichier pack, rangement dans le
- * monde, état (actif ou non, et pourquoi), ordre d'enregistrement auprès du moteur, conflits, export.
+ * Imported automation packs, without Foundry (SPEC §5, §7, §8.5): reading and checking a pack file, storing it in the
+ * world, state (active or not, and why), registration order with the engine, conflicts, export.
  *
- * Un pack est un fichier JSON qui ne porte que des règles, indexées par identifiant dnd5e :
+ * A pack is a JSON file that carries only rules, indexed by dnd5e identifier:
  *   { format: "das-pack", formatVersion: 3, id, title, version, authors, license, contentVersion,
- *     requires: { "dnd5e-combat": ">=0.267.0", modules: [] }, sources: { idDocument: identifiant }, rules: { identifiant: entrée },
+ *     requires: { "dnd5e-combat": ">=0.267.0", modules: [] }, sources: { documentId: identifier }, rules: { identifier: entry },
  *     aliases: { foreignIdentifier: engineIdentifier }, conditions?: { identifier: condition }, items?: { documents: [] } }
  *
  * Format 2 (Homebrew ++ lot 2): `aliases` — items that are the same spell or feature under another identifier are read under the
@@ -14,11 +14,11 @@
  * Format 3: `conditions` — the custom conditions the pack's rules inflict or read (core/conditions.mjs), declared to DAS · Core
  * with the pack, under its source. A format 2 file is read as a format 3 file without conditions; a pack may hold conditions only.
  *
- * Rangement (réglage monde `packs`, à part des créations) :
+ * Store (world setting `packs`, apart from the creations):
  *   { v: 1, packs: { <id>: { pack, enabled, importedAt } } }
  *
- * Fonctions pures : la validation d'une entrée et d'une table de sources est passée en argument (celle du moteur), pour que ce module
- * ne connaisse pas le schéma. Les problèmes sont rendus en `{ code, data }`, traduits par l'interface (`DHB.Paquet.Erreur.<code>`).
+ * Pure functions: the validation of an entry and of a source table is passed as an argument (the engine's), so that this module
+ * does not know the schema. Problems are returned as `{ code, data }`, translated by the interface (`DHB.Paquet.Erreur.<code>`).
  */
 import { readAnimations } from "./animations.mjs";
 import { isIdentifier } from "./creations.mjs";
@@ -27,13 +27,13 @@ import { readConditions, conditionConflicts } from "./conditions.mjs";
 export const PACK_FORMAT = "das-pack";
 export const FORMAT_VERSION = 3;
 export const PACKS_STORE_VERSION = 1;
-/** La source sous laquelle un pack importé est enregistré auprès du moteur (provenance lisible : « pack:mon-pack »). */
+/** The source under which an imported pack is registered with the engine (readable provenance: "pack:my-pack"). */
 export const SOURCE_PREFIX = "pack:";
 export const ENGINE_ID = "dnd5e-combat";
 
 /**
- * Migrations du format, d'une version à la suivante : `{ 1: pack => pack au format 2 }` ; un fichier d'une version plus ancienne
- * sans migration, ou plus récente que celle de l'atelier, est refusé.
+ * Format migrations, from one version to the next: `{ 1: pack => pack in format 2 }`; a file of an older version
+ * without a migration, or newer than the workshop's, is refused.
  * 1 → 2: the format gains `aliases`; a format 1 pack has none. (A key named `aliases` in a format 1 file was an unknown key,
  * ignored: it is dropped, not promoted.)
  * 2 → 3: the format gains `conditions`; a format 2 pack has none (the same rule: an unknown key then, dropped).
@@ -43,14 +43,14 @@ export const FORMAT_MIGRATIONS = Object.freeze({
   2: ({ conditions: _dropped, ...pack }) => pack
 });
 
-/** Les codes des problèmes (une clé de traduction chacun, tests/lang.test.mjs). */
+/** The problem codes (one translation key each, tests/lang.test.mjs). */
 export const ISSUE_CODES = Object.freeze([
   "NotJson", "NotObject", "Format", "FormatVersion", "FormatNewer", "FormatNoMigration", "Id", "Title", "Version", "Authors",
   "License", "ContentVersion", "Requires", "EngineRange", "Modules", "Sources", "Aliases", "Rules", "RulesEmpty", "Items",
   "UnknownKey", "Animations", "Conditions"
 ]);
 
-/** Les raisons pour lesquelles un pack enregistré n'agit pas (ou agit en partie). */
+/** The reasons why a stored pack does not act (or acts only in part). */
 export const STATUS_CODES = Object.freeze(["Disabled", "MissingModules", "ContentVersion", "EngineVersion", "SourcesUnsupported",
   "AliasesUnsupported", "ConditionsUnsupported", "CoreCovers", "DataFixes"]);
 
@@ -70,27 +70,27 @@ const isDocId = v => (typeof v === "string") && /^[A-Za-z0-9]{16}$/.test(v);
 /*  Versions                                                                                                                  */
 /* -------------------------------------------------------------------------------------------------------------------------- */
 
-/** « 1.2.0 » → [1, 2, 0] ; une version incomplète est complétée (« 1.2 » → [1, 2, 0]) ; un suffixe « -beta » est ignoré. */
+/** « 1.2.0 » → [1, 2, 0]; an incomplete version is padded (« 1.2 » → [1, 2, 0]); a « -beta » suffix is ignored. */
 export function parseVersion(v) {
   const m = String(v ?? "").trim().match(/^v?(\d+)(?:\.(\d+))?(?:\.(\d+))?(?:[-+].*)?$/);
   return m ? [Number(m[1]), Number(m[2] ?? 0), Number(m[3] ?? 0)] : null;
 }
 
-/** -1, 0, 1 ; une version illisible compte comme la plus petite. */
+/** -1, 0, 1; an unreadable version counts as the smallest. */
 export function compareVersions(a, b) {
   const [x, y] = [parseVersion(a) ?? [-1, -1, -1], parseVersion(b) ?? [-1, -1, -1]];
   for ( let i = 0; i < 3; i++ ) if ( x[i] !== y[i] ) return x[i] < y[i] ? -1 : 1;
   return 0;
 }
 
-/** Une contrainte lisible : vide, « * », ou des termes `>=x.y.z`, `>`, `<=`, `<`, `=` (ou une version seule) séparés par des espaces. */
+/** A readable constraint: empty, « * », or terms `>=x.y.z`, `>`, `<=`, `<`, `=` (or a version alone) separated by spaces. */
 export function isRange(range) {
   if ( (typeof range !== "string") ) return false;
   const terms = range.trim().split(/\s+/).filter(Boolean);
   return terms.every(t => (t === "*") || !!t.match(/^(>=|<=|>|<|=)?\s*(.+)$/) && !!parseVersion(t.replace(/^(>=|<=|>|<|=)/, "")));
 }
 
-/** La version satisfait-elle la contrainte ? (« >=0.200.0 <1.0.0 ») */
+/** Does the version satisfy the constraint? (« >=0.200.0 <1.0.0 ») */
 export function satisfies(version, range) {
   if ( !parseVersion(version) ) return false;
   const terms = String(range ?? "").trim().split(/\s+/).filter(t => t && (t !== "*"));
@@ -102,17 +102,17 @@ export function satisfies(version, range) {
 }
 
 /* -------------------------------------------------------------------------------------------------------------------------- */
-/*  Lecture d'un fichier                                                                                                      */
+/*  Reading a file                                                                                                            */
 /* -------------------------------------------------------------------------------------------------------------------------- */
 
-/** Le texte d'un fichier en objet : `{ raw, errors }`. */
+/** The text of a file as an object: `{ raw, errors }`. */
 export function parseJson(text) {
   try { return { raw: JSON.parse(text), errors: [] }; }
   catch(err) { return { raw: null, errors: [issue("NotJson", { message: err.message })] }; }
 }
 
 /**
- * Amène un pack au format courant, par les migrations (`FORMAT_MIGRATIONS`). @returns {{pack: object|null, errors: object[]}}
+ * Brings a pack to the current format, through the migrations (`FORMAT_MIGRATIONS`). @returns {{pack: object|null, errors: object[]}}
  */
 export function migratePack(raw, migrations=FORMAT_MIGRATIONS, current=FORMAT_VERSION) {
   if ( !isObject(raw) ) return { pack: null, errors: [issue("NotObject")] };
@@ -130,7 +130,7 @@ export function migratePack(raw, migrations=FORMAT_MIGRATIONS, current=FORMAT_VE
   return { pack, errors: [] };
 }
 
-/** Une table de sources contrôlée ici quand le moteur n'en a pas (avant §277) : mêmes règles. */
+/** A source table checked here when the engine has no check for it (before §277): same rules. */
 function localSourceErrors(sources) {
   if ( !isObject(sources) ) return ["sources: an object { document id: identifier } expected"];
   return Object.entries(sources).flatMap(([k, v]) => [
@@ -149,12 +149,12 @@ function localAliasErrors(aliases) {
 }
 
 /**
- * Lit un pack (objet déjà tiré du JSON) : format, champs, sources, alias, et chaque règle validée par le moteur.
+ * Reads a pack (object already drawn from the JSON): format, fields, sources, aliases, and each rule validated by the engine.
  * @param {object} raw
  * @param {{validate: (entry: object) => string[], validateSources?: (sources: object) => string[],
  *   validateAliases?: (aliases: object) => string[], validateCondition?: (definition: object, pack: object) => string[]}} engine
  * @returns {{pack: object|null, errors: object[], ruleErrors: Record<string, string[]>, warnings: object[]}}
- *   `pack` : la forme rangée (champs connus seulement), même en présence d'erreurs si sa structure est lisible.
+ *   `pack`: the stored shape (known fields only), even in the presence of errors if its structure is readable.
  */
 export function readPack(raw, { validate, validateSources=localSourceErrors, validateAliases=localAliasErrors, checkAnimations=null, validateCondition=null }) {
   const migrated = migratePack(raw);
@@ -213,8 +213,8 @@ export function readPack(raw, { validate, validateSources=localSourceErrors, val
   else {
     if ( !Object.keys(p.rules).length && !Object.keys(conditions).length && !readC.errors.length ) errors.push(issue("RulesEmpty"));
     for ( const [id, entry] of Object.entries(p.rules) ) {
-      // Pas d'affectation simple : sous la clé « __proto__ » (clé propre après JSON.parse), elle changerait le prototype du
-      // relevé au lieu d'y inscrire l'erreur, et la règle serait écartée sans que l'import soit refusé.
+      // No plain assignment: under the key « __proto__ » (an own key after JSON.parse), it would change the prototype of the
+      // record instead of writing the error into it, and the rule would be left out without the import being refused.
       if ( !isIdentifier(id) ) {
         const value = [`"${id}": kebab-case identifier expected`];
         Object.defineProperty(ruleErrors, id, { value, enumerable: true, writable: true, configurable: true });
@@ -256,7 +256,7 @@ export function readPack(raw, { validate, validateSources=localSourceErrors, val
 /*  Rangement                                                                                                                 */
 /* -------------------------------------------------------------------------------------------------------------------------- */
 
-/** Le rangement, toujours bien formé (un réglage vide ou d'une autre version donne un rangement vide). */
+/** The store, always well formed (an empty setting or one of another version gives an empty store). */
 export function normalizePacksStore(raw) {
   if ( !isObject(raw) || (raw.v !== PACKS_STORE_VERSION) || !isObject(raw.packs) ) return { v: PACKS_STORE_VERSION, packs: {} };
   const packs = {};
@@ -267,7 +267,7 @@ export function normalizePacksStore(raw) {
   return { v: PACKS_STORE_VERSION, packs };
 }
 
-/** Le rangement avec ce pack ajouté ou remplacé (une mise à jour garde l'interrupteur du MJ). Ne modifie pas l'original. */
+/** The store with this pack added or replaced (an update keeps the GM's switch). Does not modify the original. */
 export function withPack(store, pack, { enabled, importedAt=0 }={}) {
   const next = normalizePacksStore(structuredClone(store));
   const previous = next.packs[pack.id];
@@ -288,8 +288,8 @@ export function withEnabled(store, id, enabled) {
 }
 
 /**
- * Ce que l'import ferait de ce pack, vu ce qui est déjà rangé : `new`, `update` (version plus récente), `same` (même version :
- * réimport à l'identique), `downgrade` (version plus ancienne : permis, mais dit). @returns {{decision: string, previous: string|null}}
+ * What importing this pack would do, given what is already stored: `new`, `update` (newer version), `same` (same version:
+ * identical reimport), `downgrade` (older version: allowed, but said). @returns {{decision: string, previous: string|null}}
  */
 export function importDecision(store, pack) {
   const previous = normalizePacksStore(store).packs[pack.id]?.pack.version ?? null;
@@ -299,14 +299,14 @@ export function importDecision(store, pack) {
 }
 
 /* -------------------------------------------------------------------------------------------------------------------------- */
-/*  État et enregistrement                                                                                                    */
+/*  State and registration                                                                                                    */
 /* -------------------------------------------------------------------------------------------------------------------------- */
 
 /**
- * Agit-il, et sinon pourquoi ? `env` : `{ engineVersion, contentVersion, isModuleActive(id), sourcesSupported, aliasesSupported,
+ * Does it act, and if not why? `env`: `{ engineVersion, contentVersion, isModuleActive(id), sourcesSupported, aliasesSupported,
  * builtinKeys?(id) }`.
- * @returns {{active: boolean, reasons: object[], warnings: object[], notes: object[]}}  `reasons` : ce qui le rend inactif ;
- *   `warnings` : ce qui l'affaiblit sans l'arrêter (des sources ou des alias que le moteur ne sait pas enregistrer) ; `notes`: what
+ * @returns {{active: boolean, reasons: object[], warnings: object[], notes: object[]}}  `reasons`: what makes it inactive;
+ *   `warnings`: what weakens it without stopping it (sources or aliases the engine cannot register); `notes`: what
  *   its author should look at and the GM may know, with nothing broken — rules the engine now covers itself (`CoreCovers`), data
  *   repairs a pack should not carry (`DataFixes`).
  */
@@ -364,13 +364,13 @@ export function coverage(rules, builtinEntry) {
   return out;
 }
 
-/** La source d'un pack auprès du moteur. */
+/** The source of a pack with the engine. */
 export const sourceOf = id => `${SOURCE_PREFIX}${id}`;
 
 /**
- * Les packs à enregistrer auprès du moteur, dans l'ordre (SPEC §7) : les packs actifs par ordre alphabétique de leur id — stable d'un
- * client à l'autre —, avant les créations de l'atelier, que l'appelant enregistre ensuite. Le moteur fusionne dans l'ordre des
- * enregistrements : la dernière source l'emporte, clé par clé.
+ * The packs to register with the engine, in order (SPEC §7): the active packs in alphabetical order of their id — stable from one
+ * client to another —, before the workshop's creations, which the caller registers afterwards. The engine merges in the order of
+ * registration: the last source wins, key by key.
  * @returns {Array<{source: string, id: string, table: object, sources: object, aliases: object}>}
  */
 export function registrationPlan(store, env) {
@@ -382,8 +382,8 @@ export function registrationPlan(store, env) {
 }
 
 /**
- * Les identifiants revendiqués par plusieurs sources, dans l'ordre de fusion : contenu du moteur (`builtin`), packs (dans l'ordre
- * du plan), créations de l'atelier. La dernière source de la liste l'emporte, clé par clé.
+ * The identifiers claimed by several sources, in merge order: engine content (`builtin`), packs (in the plan's
+ * order), the workshop's creations. The last source of the list wins, key by key.
  * @param {{plan: Array<{source: string, table: object}>, creations?: string[], creationsSource?: string, builtin?: (id: string) => boolean}} args
  * @returns {Array<{identifier: string, sources: string[]}>}
  */
@@ -430,12 +430,12 @@ export function aliasConflicts({ plan, creations=[], creationsSource="creations"
 }
 
 /* -------------------------------------------------------------------------------------------------------------------------- */
-/*  Résumé d'import                                                                                                           */
+/*  Import summary                                                                                                            */
 /* -------------------------------------------------------------------------------------------------------------------------- */
 
 /**
- * Ce que le MJ voit avant d'accepter un import. `canImport` : aucune erreur (rien d'invalide n'entre, SPEC §9). Un module requis
- * absent ou une autre version du schéma n'empêchent pas l'import : le pack est rangé, inactif, et le MJ le sait.
+ * What the GM sees before accepting an import. `canImport`: no error (nothing invalid gets in, SPEC §9). A missing required
+ * module or another schema version do not prevent the import: the pack is stored, inactive, and the GM knows it.
  */
 export function summarizeImport(raw, { engine, store, env, creations=[], builtin=() => false, worldConditions=[] }) {
   const { pack, errors, ruleErrors, warnings } = readPack(raw, engine);
@@ -443,7 +443,7 @@ export function summarizeImport(raw, { engine, store, env, creations=[], builtin
   const identifiers = Object.keys(pack.rules).sort();
   const { decision, previous } = importDecision(store, pack);
   const status = packStatus({ pack, enabled: true }, env);
-  // Le plan tel qu'il serait après l'import (ce pack compris, même inactif, pour dire ses conflits).
+  // The plan as it would be after the import (this pack included, even if inactive, to tell its conflicts).
   const others = registrationPlan(withoutPack(store, pack.id), env);
   const plan = [...others, { source: sourceOf(pack.id), id: pack.id, table: pack.rules, aliases: pack.aliases, conditions: pack.conditions ?? {} }].sort((a, b) => a.id.localeCompare(b.id));
   const mine = sourceOf(pack.id);
@@ -480,7 +480,7 @@ export function summarizeImport(raw, { engine, store, env, creations=[], builtin
 /* -------------------------------------------------------------------------------------------------------------------------- */
 
 /**
- * Un pack tiré d'une table de règles (les créations de l'atelier, déjà compilées et validées) et de métadonnées.
+ * A pack drawn from a table of rules (the workshop's creations, already compiled and validated) and metadata.
  * @param {{id: string, title: string, version?: string, authors?: string[], license?: string, contentVersion: number,
  *   engineRange?: string, modules?: string[], sources?: object, aliases?: object, rules: object, documents?: object[], conditions?: object}} meta
  */
@@ -495,7 +495,7 @@ export function buildPack({ id, title, version="1.0.0", authors=[], license="", 
   };
 }
 
-/** Le texte du fichier : clés des règles triées, pour qu'un export se compare d'une version à l'autre. */
+/** The text of the file: rule keys sorted, so that an export can be compared from one version to the next. */
 export function packToJson(pack) {
   const sorted = obj => Object.fromEntries(Object.keys(obj ?? {}).sort().map(k => [k, obj[k]]));
   const { items, animations, conditions, ...rest } = pack;
@@ -505,5 +505,5 @@ export function packToJson(pack) {
     ...(items ? { items } : {}) }, null, 2);
 }
 
-/** Le nom du fichier exporté : « <id>-<version>.das-pack.json ». */
+/** The name of the exported file: "<id>-<version>.das-pack.json". */
 export const packFileName = pack => `${pack.id}-${pack.version}.das-pack.json`;

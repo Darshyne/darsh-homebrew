@@ -1,20 +1,20 @@
 /**
- * Le compendium « Homebrew » du monde (SPEC §8.1) : créé par l'atelier au premier lancement, pas livré avec le module, donc
- * modifiable et propre au monde. `CompendiumCollection.createCompendium` (cœur V14,
- * client/documents/collections/compendium-collection.mjs:758) : MJ seulement.
+ * The world's "Homebrew" compendium (SPEC §8.1): created by the workshop on first launch, not shipped with the module, so it is
+ * editable and belongs to the world. `CompendiumCollection.createCompendium` (V14 core,
+ * client/documents/collections/compendium-collection.mjs:758): GM only.
  */
 import { MODULE_ID, loc, setting, log } from "../shared.mjs";
 import { PACK_SETTING, INSTALLED_SETTING } from "./store.mjs";
 
 const PACK_NAME = "darsh-homebrew";
 
-/** Le compendium de l'atelier, s'il existe encore. */
+/** The workshop's compendium, if it still exists. */
 export function homebrewPack() {
   const id = setting(PACK_SETTING);
   return (id && game.packs.get(id)) || null;
 }
 
-/** Crée le compendium du monde (ou reprend celui qui porte déjà son nom) et le retient. */
+/** Creates the world compendium (or reuses the one already bearing its name) and remembers it. */
 export async function createPack() {
   const existing = game.packs.get(`world.${PACK_NAME}`);
   const pack = existing ?? await foundry.documents.collections.CompendiumCollection.createCompendium({
@@ -26,7 +26,7 @@ export async function createPack() {
   return pack;
 }
 
-/** Premier lancement (MJ actif) : crée le compendium une fois. S'il a été supprimé depuis, le créateur le proposera. */
+/** First launch (active GM): creates the compendium once. If it has been deleted since, the creator will offer to make it. */
 export async function install() {
   if ( !game.user.isActiveGM || setting(INSTALLED_SETTING) ) return;
   const pack = await createPack();
@@ -36,8 +36,8 @@ export async function install() {
 }
 
 /**
- * Crée l'item d'une création dans le compendium. Les ids des activités et des effets sont gardés (`keepId` et les ids
- * embarqués) : l'automatisation reprise y fait référence.
+ * Creates a creation's item in the compendium. The ids of the activities and effects are kept (`keepId` and the embedded
+ * ids): the automation taken over refers to them.
  */
 export async function createItem(pack, data) {
   const [item] = await Item.implementation.createDocuments([data], { pack: pack.collection, keepId: false, keepEmbeddedIds: true });
@@ -45,9 +45,9 @@ export async function createItem(pack, data) {
 }
 
 /**
- * L'item de ce uuid existe-t-il ? Sans charger de document : l'index du compendium (chargé au démarrage) suffit.
- * `null` quand le compendium n'existe pas (supprimé, ou module désactivé) : on ne peut rien en dire.
- * `parseUuid` du cœur V14 (common/utils/helpers.mjs:1305).
+ * Does the item with this uuid exist? Without loading any document: the compendium index (loaded at startup) is enough.
+ * `null` when the compendium does not exist (deleted, or module disabled): nothing can be said about it.
+ * `parseUuid` of the V14 core (common/utils/helpers.mjs:1305).
  * @returns {boolean|null}
  */
 export function itemExists(uuid) {

@@ -1,5 +1,5 @@
 /**
- * Ce que toutes les couches (hors core/) partagent : identifiant, journal, traductions, réglages.
+ * What all layers (except core/) share: identifier, log, translations, settings.
  */
 export const MODULE_ID = "darsh-homebrew";
 
@@ -9,13 +9,13 @@ export const log = {
   error: (...args) => console.error(`${MODULE_ID} |`, ...args)
 };
 
-/** Texte traduit de la clé `DHB.<key>`. */
+/** Translated text of the key `DHB.<key>`. */
 export function loc(key, data) {
   const full = `DHB.${key}`;
   return data ? game.i18n.format(full, data) : game.i18n.localize(full);
 }
 
-/** Texte traduit d'une clé du moteur (`DND5ECOMBAT.<key>`) : les libellés des recettes vivent chez lui. */
+/** Translated text of an engine key (`DND5ECOMBAT.<key>`): the recipe labels live in the engine. */
 export function engineLoc(key) {
   return game.i18n.localize(`DND5ECOMBAT.${key}`);
 }

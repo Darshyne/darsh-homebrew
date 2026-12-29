@@ -1,11 +1,11 @@
 /**
- * La fenêtre des packs d'automatisation (SPEC §8.5), MJ seulement. Trois vues :
+ * The automation packs window (SPEC §8.5), GM only. Three views:
  *
- *   list     les packs importés (état, activer / désactiver, exporter, retirer) ; « Importer un pack » et « Exporter mes créations »
- *   summary  le résumé d'un fichier choisi (ou glissé dans la fenêtre), avant de l'accepter
- *   export   le choix des créations et les métadonnées du pack à exporter
+ *   list     the imported packs (state, enable / disable, export, remove); « Importer un pack » and « Exporter mes créations »
+ *   summary  the summary of a chosen file (or one dropped into the window), before accepting it
+ *   export   the choice of creations and the metadata of the pack to export
  *
- * Toute la logique est dans runtime/packs.mjs ; ici, seulement l'affichage et les clics.
+ * All the logic is in runtime/packs.mjs; here, only display and clicks.
  */
 import { MODULE_ID, loc, escape } from "../shared.mjs";
 import { readStore, readConditions } from "../adapter/store.mjs";
@@ -15,10 +15,10 @@ import { suggestIdentifier } from "../core/creations.mjs";
 
 const { ApplicationV2, DialogV2 } = foundry.applications.api;
 
-/** Un problème `{ code, data }` du cœur, traduit. */
+/** A `{ code, data }` problem from the core, translated. */
 export const describe = (family, { code, data={} }) => loc(`Paquet.${family}.${code}`, Object.fromEntries(Object.entries(data).map(([k, v]) => [k, String(v)])));
 
-/** Une source du moteur, dite pour le MJ : contenu du moteur, un pack, les créations. */
+/** An engine source, put into words for the GM: engine content, a pack, the creations. */
 function sourceLabel(source) {
   if ( source === "builtin" ) return loc("Paquet.Source.Moteur");
   if ( source === "creations" ) return loc("Paquet.Source.Creations");
@@ -58,7 +58,7 @@ export class PacksManager extends ApplicationV2 {
     return new PacksManager().render({ force: true });
   }
 
-  /** Montre le résumé d'un fichier (texte JSON ou objet), sans rien importer. */
+  /** Shows the summary of a file (JSON text or object), without importing anything. */
   async preview(input) {
     this.input = input;
     this.summary = previewPack(input);
@@ -327,7 +327,7 @@ export class PacksManager extends ApplicationV2 {
   }
 }
 
-/** À `ready`, pour le MJ actif : les packs activés qui n'agissent pas (ou en partie), et pourquoi. */
+/** At `ready`, for the active GM: the enabled packs that do not act (or only in part), and why. */
 export function warnPackProblems(problems) {
   if ( !game.user.isActiveGM ) return;
   for ( const p of problems ) {

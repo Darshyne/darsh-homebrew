@@ -1,6 +1,6 @@
 /**
- * Ce que fait l'atelier, hors de toute fenêtre : créer l'item d'une création, enregistrer son automatisation, la retirer.
- * Le créateur (apps/creator.mjs) et les fonctions de test (`api.mcp`) passent par ici.
+ * What the workshop does, outside of any window: creating a creation's item, saving its automation, removing it.
+ * The creator (apps/creator.mjs) and the test functions (`api.mcp`) go through here.
  */
 import { MODULE_ID, loc, log } from "../shared.mjs";
 import { isIdentifier, orphansOf, creationsOfItem, identifierStatus } from "../core/creations.mjs";
@@ -8,7 +8,7 @@ import { readStore, creationOf, saveCreation, removeCreations } from "../adapter
 import { homebrewPack, createItem, itemExists } from "../adapter/compendium.mjs";
 import * as engine from "../adapter/engine.mjs";
 
-/** Les natures proposées : type d'item dnd5e, et sous-type d'aptitude (`system.type.value`). */
+/** The natures offered: dnd5e item type, and feature subtype (`system.type.value`). */
 export const NATURES = Object.freeze({
   spell: { type: "spell" },
   classFeature: { type: "feat", subtype: "class" },
@@ -21,8 +21,8 @@ export const NATURES = Object.freeze({
 });
 
 /**
- * Les données de l'item : la copie du modèle sans son identité (id, source, traduction, règles posées en flags), ou un item
- * vierge de la nature choisie.
+ * The item's data: the copy of the model without its identity (id, source, translation, rules set in flags), or a blank
+ * item of the chosen nature.
  */
 export async function itemData({ sourceUuid=null, nature="spell", name, img="", identifier, data: built=null }) {
   let data;
@@ -51,7 +51,7 @@ export async function itemData({ sourceUuid=null, nature="spell", name, img="", 
   return data;
 }
 
-/** Ce qui empêche de créer sous cet identifiant (vide : rien). Clés de traduction `DHB.<clé>` et leurs données. */
+/** What prevents creating under this identifier (empty: nothing). `DHB.<key>` translation keys and their data. */
 export function identityProblems({ name, identifier, override=false }) {
   const out = [];
   if ( !String(name ?? "").trim() ) out.push(["Identite.NomRequis"]);
@@ -62,8 +62,8 @@ export function identityProblems({ name, identifier, override=false }) {
 }
 
 /**
- * Ce qu'il faut savoir sans que cela bloque : l'identifiant est pris par une création dont l'item n'existe plus, qui sera
- * remplacée (issue #4). Mêmes formes que `identityProblems`.
+ * What is worth knowing without blocking: the identifier is taken by a creation whose item no longer exists, which will be
+ * replaced (issue #4). Same shapes as `identityProblems`.
  */
 export function identityNotices({ identifier }) {
   if ( !isIdentifier(identifier) || (identifierStatus(readStore(), identifier, itemExists) !== "orphan") ) return [];
@@ -71,7 +71,7 @@ export function identityNotices({ identifier }) {
 }
 
 /**
- * Crée l'item dans le compendium et range la création, sans recette. `base` : l'automatisation reprise du modèle.
+ * Creates the item in the compendium and stores the creation, without a recipe. `base`: the automation taken over from the model.
  * @returns {Promise<Item>}
  */
 export async function createCreation({ sourceUuid=null, nature="spell", name, img="", identifier, override=false, base, keepBase=true, data=null }) {
@@ -79,7 +79,7 @@ export async function createCreation({ sourceUuid=null, nature="spell", name, im
   if ( problems.length ) throw new Error(problems.map(([k]) => k).join(", "));
   const pack = homebrewPack();
   if ( !pack ) throw new Error("Homebrew compendium missing");
-  // Sans base fournie, celle du modèle : son automatisation en vigueur (toutes couches).
+  // No base given, so the model's: its automation in effect (all layers).
   const model = (sourceUuid && !data) ? await fromUuid(sourceUuid) : null;
   if ( base === undefined ) base = model ? engine.entryOf(model) : null;
   // The model's identifier: the creation plays as its model (DAS · Animations) until the GM chooses otherwise (core/animations.mjs).
@@ -92,9 +92,9 @@ export async function createCreation({ sourceUuid=null, nature="spell", name, im
 }
 
 /**
- * L'entrée que donneraient ces recettes, et ses problèmes : `issues`, ceux de la construction (traduisibles, voir
- * `api.content.recipes.build`) ; `invalid`, ceux de la validation du schéma par le moteur (en anglais, rares par des recettes) ;
- * `problems`, tous en une liste de phrases anglaises.
+ * The entry these recipes would give, and its problems: `issues`, those of the build (translatable, see
+ * `api.content.recipes.build`); `invalid`, those of the engine's schema validation (in English, rare with recipes);
+ * `problems`, all of them as a list of English sentences.
  */
 export function preview(identifier, { recipes=[], base=null, keepBase=true }) {
   const { entry, errors, issues=[] } = engine.build(recipes, { identifier, base: keepBase ? base : null });
@@ -103,7 +103,7 @@ export function preview(identifier, { recipes=[], base=null, keepBase=true }) {
 }
 
 /**
- * Enregistre l'automatisation d'une création existante ; refusé si elle a des erreurs.
+ * Saves the automation of an existing creation; refused if it has errors.
  * `source` (Homebrew ++ lot 4) : the text a draft was read from, `{ fingerprint, language }` — kept with the creation when given,
  * removed with `null`, left as it is when omitted.
  */
@@ -123,8 +123,8 @@ export async function saveAutomation(identifier, { recipes=[], keepBase=null, na
 }
 
 /**
- * Retire une création ; son item reste dans le compendium, sauf avec `deleteItem`. La création est retirée **avant** l'item : la
- * suppression de l'item n'a alors plus rien à nettoyer (voir `onItemDeleted`).
+ * Removes a creation; its item stays in the compendium, unless `deleteItem`. The creation is removed **before** the item: deleting
+ * the item then has nothing left to clean up (see `onItemDeleted`).
  */
 export async function removeCreation(identifier, { deleteItem=false }={}) {
   const current = creationOf(identifier);
@@ -134,16 +134,16 @@ export async function removeCreation(identifier, { deleteItem=false }={}) {
   return true;
 }
 
-/** Les uuid d'items supprimés en attente de nettoyage, et l'écriture en cours (les suppressions sont traitées l'une après l'autre). */
+/** The uuids of deleted items waiting for cleanup, and the write in progress (deletions are processed one after the other). */
 const deleted = new Set();
 let cleaning = Promise.resolve([]);
 
 /**
- * Un item vient d'être supprimé (hook `deleteItem`, sur tous les clients) : le MJ actif retire la création dont c'était l'item
- * (issue #4). Comparé par uuid exact : une copie posée sur une fiche porte le même identifiant mais pas le même uuid.
- * Supprimer un dossier du compendium appelle le hook une fois par item : les uuid sont réunis puis retirés en **une** écriture
- * (deux écritures en parallèle du même réglage perdraient l'une des deux).
- * @returns {Promise<string[]>}  les noms des créations retirées
+ * An item has just been deleted (`deleteItem` hook, on every client): the active GM removes the creation it was the item of
+ * (issue #4). Compared by exact uuid: a copy placed on a sheet carries the same identifier but not the same uuid.
+ * Deleting a compendium folder calls the hook once per item: the uuids are gathered then removed in **one** write
+ * (two parallel writes of the same setting would lose one of the two).
+ * @returns {Promise<string[]>}  the names of the removed creations
  */
 export function onItemDeleted(item) {
   if ( !game.user.isActiveGM || !item?.pack ) return Promise.resolve([]);
@@ -164,9 +164,9 @@ export function onItemDeleted(item) {
 }
 
 /**
- * Retire les créations dont l'item n'existe plus (MJ actif, au chargement ; issue #4). Celles dont le compendium manque sont
- * gardées et signalées. `notify` : dire au MJ ce qui a été fait.
- * @returns {Promise<{ removed: string[], unknown: string[] }>}  les identifiants
+ * Removes the creations whose item no longer exists (active GM, on load; issue #4). Those whose compendium is missing are
+ * kept and reported. `notify`: tell the GM what was done.
+ * @returns {Promise<{ removed: string[], unknown: string[] }>}  the identifiers
  */
 export async function cleanOrphans({ notify=true }={}) {
   if ( !game.user.isActiveGM ) return { removed: [], unknown: [] };

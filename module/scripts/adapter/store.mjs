@@ -1,8 +1,8 @@
 /**
- * Les réglages de l'atelier : le rangement des créations (SPEC §8.4), celui des packs importés (§8.5, à part des créations) et le
- * compendium du monde où vivent leurs items.
- * Un réglage monde se relit sur tous les clients à chaque écriture (`onChange`) : c'est ce qui tient la table du moteur à
- * jour chez les joueurs, sans socket.
+ * The workshop's settings: the store of creations (SPEC §8.4), that of imported packs (§8.5, apart from the creations) and the
+ * world compendium where their items live.
+ * A world setting is read again on every client at each write (`onChange`): this is what keeps the engine's table up to
+ * date on the players' side, without a socket.
  */
 import { MODULE_ID } from "../shared.mjs";
 import { normalizeStore, withCreation } from "../core/creations.mjs";
@@ -24,7 +24,7 @@ export const CONDITIONS_SETTING = "conditions";
 
 let registered = false;
 
-/** @param {Function} onChange  appelée sur chaque client quand une création ou un pack change */
+/** @param {Function} onChange  called on every client when a creation or a pack changes */
 export function registerSettings(onChange) {
   // Called from `init`, or earlier by DAS · Core's status hook (runtime/registry.mjs): once.
   if ( registered ) return;
@@ -72,17 +72,17 @@ export function readStore() {
   return normalizeStore(game.settings.get(MODULE_ID, STORE_SETTING));
 }
 
-/** Une création de ce monde, ou null. */
+/** A creation of this world, or null. */
 export function creationOf(identifier) {
   return readStore().entries[identifier] ?? null;
 }
 
-/** Écrit (ou retire, avec `null`) une création. MJ seulement. */
+/** Writes (or removes, with `null`) a creation. GM only. */
 export async function saveCreation(identifier, creation) {
   return game.settings.set(MODULE_ID, STORE_SETTING, withCreation(readStore(), identifier, creation));
 }
 
-/** Retire plusieurs créations en une seule écriture (un seul `onChange`, donc un seul enregistrement auprès du moteur). MJ seulement. */
+/** Removes several creations in a single write (a single `onChange`, hence a single registration with the engine). GM only. */
 export async function removeCreations(identifiers) {
   if ( !identifiers.length ) return;
   let store = readStore();
@@ -90,12 +90,12 @@ export async function removeCreations(identifiers) {
   return game.settings.set(MODULE_ID, STORE_SETTING, store);
 }
 
-/** Les packs importés dans ce monde. */
+/** The packs imported into this world. */
 export function readPacks() {
   return normalizePacksStore(game.settings.get(MODULE_ID, PACKS_SETTING));
 }
 
-/** Écrit le rangement des packs. MJ seulement. */
+/** Writes the pack store. GM only. */
 export async function savePacks(store) {
   return game.settings.set(MODULE_ID, PACKS_SETTING, normalizePacksStore(store));
 }

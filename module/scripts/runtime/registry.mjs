@@ -1,12 +1,12 @@
 /**
- * Les tables de l'atelier, tenues à jour auprès du moteur sur chaque client (SPEC §7, §8.4, §8.5) :
- * - les packs importés, chacun sous sa source `pack:<id>`, avec ses sources (id de document → identifiant) and its aliases
- *   (foreign identifier → engine identifier) ;
- * - les créations, sous la source de l'atelier, enregistrées **après** les packs (le moteur fusionne dans l'ordre : elles l'emportent).
+ * The workshop's tables, kept up to date with the engine on every client (SPEC §7, §8.4, §8.5):
+ * - the imported packs, each under its source `pack:<id>`, with its sources (document id → identifier) and its aliases
+ *   (foreign identifier → engine identifier);
+ * - the creations, under the workshop's source, registered **after** the packs (the engine merges in order: they win).
  *
- * Au démarrage, par le hook `dnd5e-combat.registerContent` (appelé une fois à `setup`, s'y inscrire pendant `init`) ; ensuite à chaque
- * écriture d'un des deux réglages (`onChange`, sur tous les clients). Le moteur garde la place d'une source déjà enregistrée : pour
- * qu'un pack importé plus tard passe avant les créations, tout est retiré puis enregistré de nouveau, dans l'ordre.
+ * At startup, through the `dnd5e-combat.registerContent` hook (called once at `setup`, subscribe during `init`); then at each
+ * write of one of the two settings (`onChange`, on every client). The engine keeps the place of an already registered source: for
+ * a pack imported later to come before the creations, everything is removed then registered again, in order.
  */
 import { MODULE_ID, log } from "../shared.mjs";
 import { compileTable } from "../core/creations.mjs";
@@ -17,10 +17,10 @@ import * as engine from "../adapter/engine.mjs";
 import * as anim from "../adapter/animations.mjs";
 import { creationAnimations } from "../core/animations.mjs";
 
-/** Les sources de packs enregistrées par ce client (pour les retirer au tour suivant). */
+/** The pack sources registered by this client (to remove them on the next round). */
 const packSources = new Set();
 
-/** La table de toutes les créations ; une création fausse est écartée et dite dans la console. */
+/** The table of all the creations; a faulty creation is left out and reported in the console. */
 export function currentTable() {
   if ( !engine.recipes() ) return {};
   const { table, errors } = compileTable(readStore(), engine.build, engine.validate);
@@ -28,13 +28,13 @@ export function currentTable() {
   return table;
 }
 
-/** Le plan d'enregistrement des packs, vu ce monde. */
+/** The registration plan of the packs, as seen by this world. */
 export function currentPlan() {
   return registrationPlan(readPacks(), engine.environment());
 }
 
 /**
- * Enregistre les packs actifs puis les créations. `register` : la fonction que passe le hook du moteur à `setup`, sinon son API.
+ * Registers the active packs then the creations. `register`: the function the engine's hook passes at `setup`, otherwise its API.
  */
 function registerAll(register=engine.register) {
   for ( const source of packSources ) engine.unregister(source);
@@ -113,18 +113,18 @@ export function registerAnimations() {
   }
 }
 
-/** À appeler pendant `init`. */
+/** To be called during `init`. */
 export function registerRegistry() {
   Hooks.once("dnd5e-combat.registerContent", register => registerAll(register));
 }
 
-/** Après une écriture : tout est reconstruit et enregistré de nouveau. */
+/** After a write: everything is rebuilt and registered again. */
 export function refresh() {
   const result = registerAll();
   if ( result ) log.info(`${result.accepted.length} automated creation(s)`);
 }
 
-/** Les packs rangés mais inactifs (ou affaiblis), pour prévenir le MJ : `[{ id, title, reasons, warnings }]`. */
+/** The packs stored but inactive (or weakened), to warn the GM: `[{ id, title, reasons, warnings }]`. */
 export function packProblems() {
   const env = engine.environment();
   return Object.values(readPacks().packs).map(rec => ({ id: rec.pack.id, title: rec.pack.title, enabled: rec.enabled, ...packStatus(rec, env) }))
